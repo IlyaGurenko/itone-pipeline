@@ -1,0 +1,3 @@
+[submodule "app-changer"]
+	path = app-changer
+	url = https://github.com/illyagurenko/app-changer
