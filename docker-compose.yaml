@@ -201,6 +201,30 @@ services:
       - default
       - food_bridge
 
+  app-dispatcher-t:
+    image: app-dispatcher:local
+    build:
+      context: ./app-dispatcher
+      dockerfile: Dockerfile
+    container_name: app-dispatcher-t
+    ports:
+      - "8085:8085"
+    environment:
+      SERVER_PORT: 8085
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: itone_db
+      DB_USER: itone_user
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-root}
+      TZ: Europe/Moscow
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
 volumes:
   postgres_data:
   oracledata:

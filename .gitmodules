@@ -10,3 +10,6 @@
 [submodule "app-adapter"]
 	path = app-adapter
 	url = https://github.com/illyagurenko/app-adapter
+[submodule "app-dispatcher"]
+	path = app-dispatcher
+	url = https://github.com/illyagurenko/app-dispatcher
