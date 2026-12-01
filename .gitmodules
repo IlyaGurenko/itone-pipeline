@@ -4,3 +4,6 @@
 [submodule "generator-mock-files"]
 	path = generator-mock-files
 	url = https://github.com/illyagurenko/generator-mock-files
+[submodule "publisher-change-food-card"]
+	path = publisher-change-food-card
+	url = https://github.com/illyagurenko/publisher-change-food-card
