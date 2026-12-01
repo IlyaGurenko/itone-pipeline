@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: postgres_db
+    container_name: postgres-db
     command: >
       postgres -c timezone=Europe/Moscow
       -c synchronous_commit=off
@@ -28,7 +28,7 @@ services:
 
   oracle:
     image: gvenzl/oracle-xe:11-slim
-    container_name: oracle_db
+    container_name: oracle-db
     environment:
       ORACLE_PASSWORD: ${ORACLE_PASSWORD:-root}
       APP_USER: gru
@@ -86,7 +86,7 @@ services:
     build:
       context: ./app-changer
       dockerfile: Dockerfile
-    container_name: app_changer_t
+    container_name: app-changer-t
     ports:
       - "8083:8080"
     environment:
@@ -163,6 +163,38 @@ services:
       postgres:
         condition: service_healthy
       oracle:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
+  app-adapter-t:
+    image: app-adapter:local
+    build:
+      context: ./app-adapter
+      dockerfile: Dockerfile
+    container_name: app-adapter-t
+    ports:
+      - "8084:8082"
+    environment:
+      ORACLE_HOST_PRIMARY: oracle
+      ORACLE_PORT_PRIMARY: 1521
+      ORACLE_HOST_STANDBY: oracle
+      ORACLE_PORT_STANDBY: 1521
+      ORACLE_SERVICE_NAME: XE
+      KAFKA_BROKER_PRIMARY: kafka:29092
+      KAFKA_BROKER_STANDBY: kafka:29092
+      CHANGER_URL: http://app-changer-t:8080
+      PC_NUMBER: 161
+      DYNAMIC_LOG_PATH: /app/logs/gru-adapter-161
+      TZ: Europe/Moscow
+    volumes:
+      - ./app-adapter/logs:/app/logs
+    depends_on:
+      oracle:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     restart: unless-stopped
     networks:

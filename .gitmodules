@@ -7,3 +7,6 @@
 [submodule "publisher-change-food-card"]
 	path = publisher-change-food-card
 	url = https://github.com/illyagurenko/publisher-change-food-card
+[submodule "app-adapter"]
+	path = app-adapter
+	url = https://github.com/illyagurenko/app-adapter
