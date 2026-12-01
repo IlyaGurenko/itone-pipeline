@@ -1,3 +1,6 @@
 [submodule "app-changer"]
 	path = app-changer
 	url = https://github.com/illyagurenko/app-changer
+[submodule "generator-mock-files"]
+	path = generator-mock-files
+	url = https://github.com/illyagurenko/generator-mock-files
