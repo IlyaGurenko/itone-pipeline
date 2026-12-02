@@ -1,0 +1,32 @@
+server:
+  port: 8081
+
+grpc:
+  server:
+    port: 9090
+
+logging:
+  config: /app/config/file-logback.xml
+
+spring:
+  application:
+    name: publisher-change-food-card
+  liquibase:
+    enabled: false
+  datasource:
+    oracle:
+      url: jdbc:oracle:thin:@//oracle:1521/XE
+      username: gru
+      password: ${ORACLE_PASSWORD:root}
+      driverClassName: oracle.jdbc.OracleDriver
+    postgres:
+      url: jdbc:postgresql://${POSTGRES_HOST:postgres}:${POSTGRES_PORT:5432}/itone_db
+      username: itone_user
+      password: ${POSTGRES_PASSWORD:root}
+      driverClassName: org.postgresql.Driver
+  files:
+    dir: /app/input_files
+    data: /app/data
+    scan-interval: 5000
+    retention-days: 3
+    cleanup-cron: "0 0 1 * * ?"

@@ -1,1 +1,5 @@
 .idea
+.env
+logs/
+*.log
+shared_exchange/

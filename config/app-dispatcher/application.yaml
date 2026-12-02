@@ -1,0 +1,33 @@
+server:
+  port: ${SERVER_PORT:8085}
+
+spring:
+  application:
+    name: app-dispatcher
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:itone_db}
+    username: ${DB_USER:itone_user}
+    password: ${DB_PASSWORD:root}
+    driver-class-name: org.postgresql.Driver
+
+  liquibase:
+    enabled: true
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    database-change-log-table: databasechangelog_dispatcher
+    database-change-log-lock-table: databasechangeloglock_dispatcher
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        globally_quoted_identifiers: true
+
+logging:
+  config: /app/config/file-logback.xml
+
+dynamic:
+  log:
+    path: /app/logs
