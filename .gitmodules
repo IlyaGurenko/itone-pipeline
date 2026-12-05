@@ -1,15 +1,15 @@
 [submodule "app-changer"]
 	path = app-changer
-	url = https://github.com/illyagurenko/app-changer
+	url = https://github.com/IlyaGurenko/app-changer
 [submodule "generator-mock-files"]
 	path = generator-mock-files
-	url = https://github.com/illyagurenko/generator-mock-files
+	url = https://github.com/IlyaGurenko/generator-mock-files
 [submodule "publisher-change-food-card"]
 	path = publisher-change-food-card
-	url = https://github.com/illyagurenko/publisher-change-food-card
+	url = https://github.com/IlyaGurenko/publisher-change-food-card
 [submodule "app-adapter"]
 	path = app-adapter
-	url = https://github.com/illyagurenko/app-adapter
+	url = https://github.com/IlyaGurenko/app-adapter
 [submodule "app-dispatcher"]
 	path = app-dispatcher
-	url = https://github.com/illyagurenko/app-dispatcher
+	url = https://github.com/IlyaGurenko/app-dispatcher
