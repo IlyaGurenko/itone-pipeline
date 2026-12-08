@@ -13,3 +13,6 @@
 [submodule "app-dispatcher"]
 	path = app-dispatcher
 	url = https://github.com/IlyaGurenko/app-dispatcher
+[submodule "sys-config-server"]
+	path = sys-config-server
+	url = https://github.com/IlyaGurenko/sys-config-server

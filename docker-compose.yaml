@@ -135,6 +135,11 @@ services:
       - -Dgenerator.file.logback=/app/config/file-logback.xml
       - -jar
       - /app/app.jar
+    depends_on:
+      postgres:
+        condition: service_healthy
+      app-dispatcher-t:
+        condition: service_started
     restart: unless-stopped
     networks:
       - default
