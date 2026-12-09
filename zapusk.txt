@@ -1,0 +1,5 @@
+docker compose -f docker-compose.core.yaml --profile infra up -d --build - adapter+changer+infra
+
+docker compose up -d postgres oracle kafka
+
+docker compose up -d --build
