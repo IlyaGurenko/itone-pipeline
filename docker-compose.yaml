@@ -90,7 +90,7 @@ services:
     ports:
       - "8083:8080"
     environment:
-      QUARKUS_CONFIG_LOCATIONS: /work/config/application.properties
+      QUARKUS_CONFIG_LOCATIONS: /work/config/application.yaml
       QUARKUS_DATASOURCE_JDBC_URL: "jdbc:postgresql://${PG_HOST_PRIMARY:-postgres}:${PG_PORT_PRIMARY:-5432},${PG_HOST_STANDBY:-postgres}:${PG_PORT_STANDBY:-5432}/itone_db?targetServerType=primary&connectTimeout=5&hostRecheckSeconds=10&options=-c%20timezone=Europe/Moscow"
       QUARKUS_DATASOURCE_USERNAME: itone_user
       QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-root}
@@ -131,7 +131,7 @@ services:
       TZ: Europe/Moscow
     command:
       - java
-      - -Dgenerator.file.property=/app/config/application.properties
+      - -Dgenerator.file.property=/app/config/application.yaml
       - -Dgenerator.file.logback=/app/config/file-logback.xml
       - -jar
       - /app/app.jar

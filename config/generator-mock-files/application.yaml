@@ -1,0 +1,61 @@
+generator:
+  files:
+    server:
+      port: 8080
+      endpoint:
+        post: /api/parametres
+    file:
+      out: /app/generated
+      charset: UTF-8
+      send:
+        chunked:
+          enabled: false
+        multipart:
+          enabled: false
+        grpc:
+          enabled: false
+    faker:
+      locale: ru
+    log:
+      file-path: ./logs/app.log
+    logback:
+      config:
+        path: /app/config/file-logback.xml
+    crypto:
+      key:
+        path: /app/config/secret.key
+    percentage:
+      invalid: 0
+    grpc:
+      receiver:
+        url: publisher-change-food-card-t:9090
+    receiver:
+      url: http://publisher-change-food-card-t:8081/api/files/upload
+
+  db:
+    url: jdbc:oracle:thin:@//oracle:1521/XE
+    user: acc_app_adapter
+    password: root
+    endpoint:
+      post: /api/db/populate
+
+  pg:
+    url: jdbc:postgresql://postgres:5432/itone_db
+    user: itone_user
+    password: root
+    pool:
+      max-size: 10
+      min-idle: 2
+
+  dispatcher:
+    url: http://app-dispatcher-t:8085
+    username: generate-files
+    password: 12345678
+    target:
+      jdbc-url: jdbc:postgresql://postgres:5432/itone_db
+      type: POSTGRESQL
+    batch-size: 500
+    poll-interval-ms: 3000
+    unregistered-percent: 5
+    invalid-url-percent: 5
+    invalid-url: jdbc:postgresql://postgres:5999/fake_db

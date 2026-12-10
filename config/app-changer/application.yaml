@@ -1,0 +1,65 @@
+quarkus:
+  datasource:
+    db-kind: postgresql
+    username: itone_user
+    password: ${POSTGRES_PASSWORD:root}
+    jdbc:
+      url: jdbc:postgresql://${PG_HOST_PRIMARY:postgres}:${PG_PORT_PRIMARY:5432},${PG_HOST_STANDBY:postgres}:${PG_PORT_STANDBY:5432}/itone_db?targetServerType=primary&connectTimeout=5&hostRecheckSeconds=10&options=-c%20timezone=Europe/Moscow
+      min-size: 10
+      max-size: 30
+      acquisition-timeout: 15s
+      background-validation-interval: 30s
+  transaction-manager:
+    default-transaction-timeout: 300
+  hibernate-orm:
+    schema-generation:
+      database:
+        action: none
+    quote-identifiers:
+      strategy: all
+  liquibase:
+    migrate-at-start: true
+    change-log: db/changelog/db.changelog-master.yaml
+    database-change-log-table-name: databasechangelog_changer
+    database-change-log-lock-table-name: databasechangeloglock_changer
+  kafka:
+    devservices:
+      enabled: false
+  devservices:
+    enabled: false
+  log:
+    console:
+      enabled: true
+    level: INFO
+    category:
+      "ru.itone.illya4gurenko":
+        level: DEBUG
+    file:
+      enabled: true
+      path: logs/node-${app.node-id:161}/app.log
+      level: DEBUG
+      format: "%d{yyyy-MM-dd HH:mm:ss,SSS} %-5p [%c{3.}] (%t) %s%e%n"
+      rotation:
+        file-suffix: .yyyy-MM-dd.gz
+        max-file-size: 10M
+        max-backup-index: 30
+        rotate-on-boot: false
+  native:
+    builder-image: quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25
+
+kafka:
+  bootstrap-servers: ${KAFKA_BROKER_PRIMARY:kafka:29092},${KAFKA_BROKER_STANDBY:kafka:29092}
+  group-id: app-changer-group
+
+app:
+  node-id: 161
+  dispatcher:
+    enabled: ${DISPATCHER_ENABLED:true}
+    url: ${DISPATCHER_URL:http://app-dispatcher-t:8085/get-datasoure-by-account}
+    username: ${DISPATCHER_USERNAME:APP_CHANGER}
+    password: ${DISPATCHER_PASSWORD:xP7Llfm/e2eItNeGlxNYnQ==}
+
+# AES Ключ шифрования (из файла secret.key)
+crypto:
+  key:
+    path: /work/config/secret.key
