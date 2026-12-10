@@ -47,6 +47,8 @@ services:
       VAULT_SERVICE_TOKEN: ${VAULT_SERVICE_TOKEN:-itone-local-root-token-0001}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-root}
       ORACLE_PASSWORD: ${ORACLE_PASSWORD:-root}
+      # Ключ Vault Transit, который создаёт vault-init (шифрование значений конфигов).
+      VAULT_TRANSIT_KEY: ${CONFIG_SERVER_SECRETS_VAULT_TRANSIT_KEY:-itone-config}
       TZ: Europe/Moscow
     volumes:
       - ./vault/init-and-unseal.sh:/vault/init.sh:ro
@@ -75,6 +77,7 @@ services:
       CONFIG_SERVER_GIT_SYNC_INTERVAL: 30s
       CONFIG_SERVER_SECRETS_MODE: all
       CONFIG_SERVER_SECRETS_VAULT_ADDRESS: http://vault:8200
+      CONFIG_SERVER_SECRETS_VAULT_TRANSIT_KEY: ${CONFIG_SERVER_SECRETS_VAULT_TRANSIT_KEY:-itone-config}
       VAULT_TOKEN: ${VAULT_SERVICE_TOKEN:-itone-local-root-token-0001}
       JASYPT_ENCRYPTOR_PASSWORD: ${JASYPT_ENCRYPTOR_PASSWORD:-change-me}
       TZ: Europe/Moscow

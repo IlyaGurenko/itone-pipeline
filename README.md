@@ -114,6 +114,7 @@ curl -X POST http://localhost:8086/api/v1/config/refresh                      # 
 | `VAULT_SERVICE_TOKEN` | `itone-local-root-token-0001` |
 | `CONFIG_SERVER_GIT_REPO_URL` | `https://github.com/IlyaGurenko/config-server.git` |
 | `CONFIG_SERVER_GIT_BRANCH` | `main` |
+| `CONFIG_SERVER_SECRETS_VAULT_TRANSIT_KEY` | `itone-config` |
 
 ## Секреты: Vault и Jasypt
 
@@ -175,6 +176,46 @@ db:
 ```bash
 docker compose -f docker-compose-config.yaml restart app-changer-t app-adapter-t
 ```
+
+### Vault Transit (шифртекст в Git)
+
+Альтернатива Jasypt: значение шифруется ключом, который живёт в Vault, а в Git
+коммитится шифртекст. Транзитный движок включает `vault-init` (движок `transit/`,
+ключ `itone-config`, AES-256-GCM), отдельно ничего настраивать не нужно.
+
+Зашифровать значение:
+
+```bash
+curl -X POST -H "Content-Type: text/plain" \
+     --data "s3cr3t" \
+     http://localhost:8086/api/v1/config/encrypt/vault
+
+# vault-transit:vault:v1:eyJhZGRyZXNzIjoi...
+```
+
+Результат вставляется в конфиг целиком:
+
+```yaml
+db:
+  password: "vault-transit:vault:v1:eyJhZGRyZXNzIjoi..."
+```
+
+При выдаче конфига такие значения расшифровываются через
+`POST /v1/transit/decrypt/itone-config`, кэшируются и сбрасываются при git-синхронизации
+и `POST /refresh` — так же, как KV-значения.
+
+Чем отличаются три способа:
+
+| Формат | Где лежит секрет | Что попадает в Git |
+|---|---|---|
+| `vault:secret/data/...#field` | только в Vault (KV) | ссылка на путь |
+| `vault-transit:vault:v1:...` | в Vault только ключ | шифртекст |
+| `ENC(...)` | в мастер-пароле Jasypt | шифртекст |
+
+Важно: для `vault-transit:` при выдаче конфига нужен доступный Vault (как и для `vault:`).
+Если Vault недоступен, при `strict=false` вернётся сырая строка `vault-transit:...`
+и в лог уйдёт предупреждение. Имя ключа переопределяется через
+`CONFIG_SERVER_SECRETS_VAULT_TRANSIT_KEY`.
 
 ### Jasypt
 

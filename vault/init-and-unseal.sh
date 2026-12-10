@@ -72,6 +72,18 @@ if ! VAULT_TOKEN="$ADMIN_TOKEN" vault secrets list -format=json 2>/dev/null | gr
   VAULT_TOKEN="$ADMIN_TOKEN" vault secrets enable -path=secret -version=2 kv >/dev/null
 fi
 
+# Vault Transit: ключ для шифрования значений, которые лежат в Git.
+# Ссылка в конфиге: vault-transit:vault:v1:...
+TRANSIT_KEY="${VAULT_TRANSIT_KEY:-itone-config}"
+if ! VAULT_TOKEN="$ADMIN_TOKEN" vault secrets list -format=json 2>/dev/null | grep -q '"transit/"'; then
+  echo "[vault-init] enabling transit engine"
+  VAULT_TOKEN="$ADMIN_TOKEN" vault secrets enable transit >/dev/null
+fi
+if ! VAULT_TOKEN="$ADMIN_TOKEN" vault read "transit/keys/$TRANSIT_KEY" >/dev/null 2>&1; then
+  echo "[vault-init] creating transit key $TRANSIT_KEY"
+  VAULT_TOKEN="$ADMIN_TOKEN" vault write -f "transit/keys/$TRANSIT_KEY" type=aes256-gcm96 >/dev/null
+fi
+
 # Детерминированный токен для сервисов, чтобы VAULT_TOKEN=root в compose был рабочим.
 if ! VAULT_TOKEN="$ADMIN_TOKEN" vault token lookup "$SERVICE_TOKEN" >/dev/null 2>&1; then
   echo "[vault-init] creating service token"

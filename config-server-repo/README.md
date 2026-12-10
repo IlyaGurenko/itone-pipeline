@@ -23,7 +23,8 @@ application-docker.yaml                # общие настройки проф�
 
 ## Правила
 
-- В Git **не коммитить реальные секреты**: только `vault:secret/data/... #field` или `ENC(...)`.
+- В Git **не коммитить реальные секреты**: только `vault:secret/data/... #field`,
+  `vault-transit:vault:v1:...` (шифртекст Vault Transit) или `ENC(...)` (Jasypt).
 - Приоритет в рантайме: `environment` из compose > `sys-config-server` > локальные файлы `config/`.
   Поэтому пароли/адреса, заданные в compose, перекрывают значения из этих файлов.
 - Профиль `docker` используется во всех запросах `/api/v1/config/{service}/docker`.
