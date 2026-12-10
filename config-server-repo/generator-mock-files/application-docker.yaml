@@ -1,0 +1,30 @@
+generator:
+  files:
+    server:
+      port: 8080
+      endpoint:
+        post: /api/parametres
+    file:
+      out: /app/generated
+      charset: UTF-8
+      faker:
+        locale: ru
+      send:
+        chunked:
+          enabled: false
+        multipart:
+          enabled: true
+        grpc:
+          enabled: false
+    percentage:
+      invalid: 0
+    receiver:
+      url: http://publisher-change-food-card-t:8081/api/files/upload
+    grpc:
+      receiver:
+        url: publisher-change-food-card-t:9090
+    log:
+      file-path: /app/logs/app.log
+    logback:
+      config:
+        path: /app/config/file-logback.xml

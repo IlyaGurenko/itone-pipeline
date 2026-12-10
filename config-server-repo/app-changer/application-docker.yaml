@@ -1,0 +1,26 @@
+quarkus:
+  datasource:
+    db-kind: postgresql
+    username: itone_user
+    # Читается из Vault (KV v2): secret/data/itone/app-changer#db_password
+    password: "vault:secret/data/itone/app-changer#db_password"
+    jdbc:
+      min-size: 2
+      max-size: 10
+
+kafka:
+  bootstrap-servers: kafka:29092
+  group-id: app-changer-group
+
+# Перекрывает демо-значение из app-changer/app-changer.yaml (vault:secret/data/my-service/dev#password)
+db:
+  password: "vault:secret/data/itone/app-changer#db_password"
+
+app:
+  node-id: 161
+  dispatcher:
+    enabled: true
+    url: http://app-dispatcher-t:8085/get-datasoure-by-account
+    username: APP_CHANGER
+    # AES-пароль (не Jasypt), расшифровывается AESCryptoService через crypto.key
+    password: "xP7Llfm/e2eItNeGlxNYnQ=="

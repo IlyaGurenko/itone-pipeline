@@ -1,0 +1,27 @@
+server:
+  port: 8081
+
+grpc:
+  server:
+    port: 9090
+
+spring:
+  application:
+    name: publisher-change-food-card
+  datasource:
+    postgres:
+      username: itone_user
+      # Читается из Vault (KV v2): secret/data/itone/publisher#postgres_password
+      password: "vault:secret/data/itone/publisher#postgres_password"
+    oracle:
+      username: gru
+      # Читается из Vault (KV v2): secret/data/itone/publisher#oracle_password
+      password: "vault:secret/data/itone/publisher#oracle_password"
+  files:
+    dir: /app/input_files
+    data: /app/data
+    scan-interval: 5000
+    retention-days: 7
+
+logging:
+  config: file:/app/config/file-logback.xml

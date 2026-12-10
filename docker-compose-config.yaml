@@ -1,0 +1,385 @@
+# Полная схема пайплайна с централизованной конфигурацией.
+# Сервисы получают настройки из sys-config-server (Git + Vault + Jasypt).
+# Приоритет: environment из compose > sys-config-server > локальные файлы config/.
+#
+# Подготовка:
+#   cp .env.example .env
+#   docker network create food_bridge
+# Запуск:
+#   docker compose -f docker-compose-config.yaml up -d --build
+
+services:
+  # --- Хранилище секретов -------------------------------------------------
+  vault:
+    image: hashicorp/vault:1.15
+    container_name: vault
+    # Внимание: entrypoint образа hashicorp/vault сам добавляет -config=/vault/config,
+    # поэтому явный -config здесь привёл бы к двойной загрузке vault.hcl и падению
+    # с "listen tcp4 0.0.0.0:8200: bind: address already in use".
+    command: ["server"]
+    environment:
+      VAULT_ADDR: http://127.0.0.1:8200
+      TZ: Europe/Moscow
+    ports:
+      - "8200:8200"
+    volumes:
+      - ./vault/config/vault.hcl:/vault/config/vault.hcl:ro
+      - vault_data:/vault/file
+    healthcheck:
+      # 0 — распечатан; 2 — запечатан (healthcheck unhealthy до vault-init)
+      test: ["CMD-SHELL", "vault status >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
+  # Однократная инициализация: init -> unseal -> KV v2 -> токен -> seed секретов.
+  vault-init:
+    image: hashicorp/vault:1.15
+    container_name: vault-init
+    entrypoint: ["/bin/sh", "/vault/init.sh"]
+    environment:
+      VAULT_ADDR: http://vault:8200
+      VAULT_SERVICE_TOKEN: ${VAULT_SERVICE_TOKEN:-itone-local-root-token-0001}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-root}
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:-root}
+      TZ: Europe/Moscow
+    volumes:
+      - ./vault/init-and-unseal.sh:/vault/init.sh:ro
+      - vault_init:/vault/init
+    depends_on:
+      vault:
+        condition: service_started
+    restart: "no"
+    networks:
+      - default
+      - food_bridge
+
+  # --- Централизованный конфиг-сервер -------------------------------------
+  sys-config-server:
+    image: sys-config-server:local
+    build:
+      context: ./sys-config-server
+      dockerfile: Dockerfile
+    container_name: sys-config-server
+    ports:
+      - "8086:8080"
+    environment:
+      CONFIG_SERVER_GIT_REPO_URL: ${CONFIG_SERVER_GIT_REPO_URL:-https://github.com/IlyaGurenko/config-server.git}
+      CONFIG_SERVER_GIT_BRANCH: ${CONFIG_SERVER_GIT_BRANCH:-main}
+      CONFIG_SERVER_GIT_LOCAL_DIR: /tmp/config-repo
+      CONFIG_SERVER_GIT_SYNC_INTERVAL: 30s
+      CONFIG_SERVER_SECRETS_MODE: all
+      CONFIG_SERVER_SECRETS_VAULT_ADDRESS: http://vault:8200
+      VAULT_TOKEN: ${VAULT_SERVICE_TOKEN:-itone-local-root-token-0001}
+      JASYPT_ENCRYPTOR_PASSWORD: ${JASYPT_ENCRYPTOR_PASSWORD:-change-me}
+      TZ: Europe/Moscow
+    depends_on:
+      vault-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/q/health/ready >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
+  # --- Инфраструктура ------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres-db
+    command: >
+      postgres -c timezone=Europe/Moscow
+      -c synchronous_commit=off
+      -c shared_buffers=512MB
+      -c checkpoint_timeout=15min
+    environment:
+      POSTGRES_DB: itone_db
+      POSTGRES_USER: itone_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-root}
+      TZ: Europe/Moscow
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db/postgres:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U itone_user -d itone_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - default
+      - food_bridge
+
+  oracle:
+    image: gvenzl/oracle-xe:11-slim
+    container_name: oracle-db
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:-root}
+      APP_USER: gru
+      APP_USER_PASSWORD: ${ORACLE_PASSWORD:-root}
+      TZ: Europe/Moscow
+    ports:
+      - "1521:1521"
+    volumes:
+      - oracledata:/u01/app/oracle
+      - ./init-db/oracle:/container-entrypoint-initdb.d:ro
+      - /etc/localtime:/etc/localtime:ro
+    healthcheck:
+      # 127.0.0.1, а не localhost: localhost в контейнере резолвится в ::1,
+      # и sqlplus зависает на IPv6-подключении (healthcheck уходит в timeout).
+      test: ["CMD-SHELL", "echo 'SELECT 1 FROM DUAL;' | sqlplus -S system/${ORACLE_PASSWORD:-root}@//127.0.0.1:1521/XE || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks:
+      - default
+      - food_bridge
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:29093"
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092,CONTROLLER://0.0.0.0:29093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "cub kafka-ready -b kafka:29092 1 20 || exit 1"]
+      interval: 5s
+      timeout: 10s
+      retries: 15
+    networks:
+      - default
+      - food_bridge
+
+  # --- Прикладные сервисы --------------------------------------------------
+  app-changer-t:
+    image: app-changer:local
+    build:
+      context: ./app-changer
+      dockerfile: Dockerfile
+    container_name: app-changer-t
+    ports:
+      - "8083:8080"
+    environment:
+      SYS_CONFIG_SERVER_URL: http://sys-config-server:8080
+      SYS_CONFIG_PROFILE: docker
+      SYS_CONFIG_ENABLED: "true"
+      SYS_CONFIG_FAIL_FAST: "true"
+      QUARKUS_CONFIG_LOCATIONS: /work/config/application.properties
+      QUARKUS_DATASOURCE_JDBC_URL: "jdbc:postgresql://${PG_HOST_PRIMARY:-postgres}:${PG_PORT_PRIMARY:-5432},${PG_HOST_STANDBY:-postgres}:${PG_PORT_STANDBY:-5432}/itone_db?targetServerType=primary&connectTimeout=5&hostRecheckSeconds=10&options=-c%20timezone=Europe/Moscow"
+      QUARKUS_DATASOURCE_USERNAME: itone_user
+      QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-root}
+      QUARKUS_DATASOURCE_JDBC_ACQUISITION_TIMEOUT: 15s
+      QUARKUS_DATASOURCE_JDBC_BACKGROUND_VALIDATION_INTERVAL: 30s
+      KAFKA_BOOTSTRAP_SERVERS: "${KAFKA_BROKER_PRIMARY:-kafka:29092},${KAFKA_BROKER_STANDBY:-kafka:29092}"
+      DISPATCHER_URL: http://app-dispatcher-t:8085/get-datasoure-by-account
+      APP_NODE_ID: 161
+      QUARKUS_LOG_CONSOLE_ENABLED: "true"
+      TZ: Europe/Moscow
+    volumes:
+      - ./config/app-changer:/work/config:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      sys-config-server:
+        condition: service_healthy
+      app-dispatcher-t:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
+  generator-mock-files-t:
+    image: generator-mock-files:local
+    build:
+      context: ./generator-mock-files
+      dockerfile: Dockerfile
+    container_name: generator-mock-files-t
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config/generator-mock-files:/app/config:ro
+      - ./shared_exchange:/app/generated
+      - ./generator-mock-files/logs:/app/logs
+    environment:
+      SYS_CONFIG_SERVER_URL: http://sys-config-server:8080
+      SYS_CONFIG_PROFILE: docker
+      SYS_CONFIG_ENABLED: "true"
+      SYS_CONFIG_FAIL_FAST: "true"
+      TZ: Europe/Moscow
+    command:
+      - java
+      - -Dgenerator.file.property=/app/config/application.properties
+      - -Dgenerator.file.logback=/app/config/file-logback.xml
+      - -jar
+      - /app/app.jar
+    depends_on:
+      postgres:
+        condition: service_healthy
+      sys-config-server:
+        condition: service_healthy
+      app-dispatcher-t:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
+  publisher-change-food-card-t:
+    image: publisher-change-food-card:local
+    build:
+      context: ./publisher-change-food-card
+      dockerfile: Dockerfile
+    container_name: publisher-change-food-card-t
+    ports:
+      - "8082:8081"
+      - "9090:9090"
+    environment:
+      SYS_CONFIG_SERVER_URL: http://sys-config-server:8080
+      SYS_CONFIG_PROFILE: docker
+      SYS_CONFIG_ENABLED: "true"
+      SYS_CONFIG_FAIL_FAST: "true"
+      SPRING_CONFIG_LOCATION: file:/app/config/application.yaml
+      SPRING_DATASOURCE_POSTGRES_URL: jdbc:postgresql://postgres:5432/itone_db
+      SPRING_DATASOURCE_POSTGRES_USERNAME: itone_user
+      SPRING_DATASOURCE_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-root}
+      SPRING_DATASOURCE_ORACLE_URL: jdbc:oracle:thin:@//oracle:1521/XE
+      SPRING_DATASOURCE_ORACLE_USERNAME: gru
+      SPRING_DATASOURCE_ORACLE_PASSWORD: ${ORACLE_PASSWORD:-root}
+      SPRING_FILES_DIR: /app/input_files
+      SPRING_FILES_DATA: /app/data
+      SPRING_FILES_SCAN_INTERVAL: 5000
+      TZ: Europe/Moscow
+      SPRING_JPA_PROPERTIES_ORACLE_JDBC_TIMEZONEASREGION: "false"
+    volumes:
+      - ./publisher-change-food-card/data:/app/data
+      - ./shared_exchange:/app/input_files
+      - ./config/publisher-change-food-card:/app/config:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      oracle:
+        condition: service_healthy
+      sys-config-server:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
+  app-adapter-t:
+    image: app-adapter:local
+    build:
+      context: ./app-adapter
+      dockerfile: Dockerfile
+    container_name: app-adapter-t
+    ports:
+      - "8084:8082"
+    environment:
+      SYS_CONFIG_SERVER_URL: http://sys-config-server:8080
+      SYS_CONFIG_PROFILE: docker
+      SYS_CONFIG_ENABLED: "true"
+      SYS_CONFIG_FAIL_FAST: "true"
+      SPRING_CONFIG_LOCATION: file:/app/config/application.yaml
+      ORACLE_HOST_PRIMARY: oracle
+      ORACLE_PORT_PRIMARY: 1521
+      ORACLE_HOST_STANDBY: oracle
+      ORACLE_PORT_STANDBY: 1521
+      ORACLE_SERVICE_NAME: XE
+      KAFKA_BROKER_PRIMARY: kafka:29092
+      KAFKA_BROKER_STANDBY: kafka:29092
+      CHANGER_URL: http://app-changer-t:8080
+      PC_NUMBER: 161
+      DYNAMIC_LOG_PATH: /app/logs/gru-adapter-161
+      TZ: Europe/Moscow
+    volumes:
+      - ./config/app-adapter:/app/config:ro
+      - ./app-adapter/logs:/app/logs
+    depends_on:
+      oracle:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      sys-config-server:
+        condition: service_healthy
+      publisher-change-food-card-t:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
+  app-dispatcher-t:
+    image: app-dispatcher:local
+    build:
+      context: ./app-dispatcher
+      dockerfile: Dockerfile
+    container_name: app-dispatcher-t
+    ports:
+      - "8085:8085"
+    environment:
+      SYS_CONFIG_SERVER_URL: http://sys-config-server:8080
+      SYS_CONFIG_PROFILE: docker
+      SYS_CONFIG_ENABLED: "true"
+      SYS_CONFIG_FAIL_FAST: "true"
+      SPRING_CONFIG_LOCATION: file:/app/config/application.yaml
+      SERVER_PORT: 8085
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: itone_db
+      DB_USER: itone_user
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-root}
+      TZ: Europe/Moscow
+    volumes:
+      - ./config/app-dispatcher:/app/config:ro
+      - ./app-dispatcher/logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      sys-config-server:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
+volumes:
+  postgres_data:
+  oracledata:
+  kafka_data:
+  vault_data:
+  vault_init:
+
+networks:
+  default:
+  food_bridge:
+    external: true
