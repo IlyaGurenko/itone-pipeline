@@ -7,6 +7,19 @@ quarkus:
     jdbc:
       min-size: 2
       max-size: 10
+  micrometer:
+    enabled: true
+    export:
+      prometheus:
+        enabled: true
+        path: /q/metrics
+    binder:
+      jvm: true
+      system: true
+      http-server:
+        enabled: true
+      kafka:
+        enabled: true
 
 kafka:
   bootstrap-servers: kafka:29092

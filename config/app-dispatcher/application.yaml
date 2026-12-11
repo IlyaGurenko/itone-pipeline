@@ -1,6 +1,29 @@
 server:
   port: ${SERVER_PORT:8085}
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      application: app-dispatcher
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 50ms,100ms,250ms,500ms,1s
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
 spring:
   application:
     name: app-dispatcher

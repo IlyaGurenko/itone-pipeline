@@ -1,0 +1,15 @@
+apiVersion: 1
+
+# Фиксированный uid нужен, чтобы панели дашбордов и правила алертов
+# ссылались на источник данных стабильно, без поиска по имени.
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      httpMethod: POST
+      timeInterval: 15s
