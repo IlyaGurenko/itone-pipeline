@@ -1,0 +1,13 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: app-dispatcher
+  datasource:
+    username: itone_user
+    # Читается из Vault (KV v2): secret/data/itone/app-dispatcher#db_password
+    password: "vault:secret/data/itone/app-dispatcher#db_password"
+
+logging:
+  config: file:/app/config/file-logback.xml

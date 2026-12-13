@@ -1,0 +1,37 @@
+server:
+  port: 8082
+  shutdown: graceful
+
+spring:
+  application:
+    name: app-adapter
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    username: acc_app_adapter
+    # Читается из Vault (KV v2): secret/data/itone/app-adapter#db_password
+    password: "vault:secret/data/itone/app-adapter#db_password"
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 30000
+
+batch:
+  size: 100
+  fetch-size: 100
+  timeout:
+    worker:
+      delay: 1000
+
+recovery:
+  stuck-records:
+    delay: 60000
+
+app:
+  adapter:
+    producer:
+      pool-size: 2
+    consumer:
+      pool-size: 2
+
+changer:
+  url: http://app-changer-t:8080

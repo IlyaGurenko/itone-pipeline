@@ -3,3 +3,4 @@
 logs/
 *.log
 shared_exchange/
+.vault/
