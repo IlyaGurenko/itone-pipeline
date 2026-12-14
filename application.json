@@ -1,0 +1,20 @@
+{
+  "application": "app-changer",
+  "profile": "docker",
+  "version": "e62f89e",
+  "properties": {
+    "quarkus.datasource.db-kind": "postgresql",
+    "quarkus.datasource.username": "itone_user",
+    "quarkus.datasource.password": "root",
+    "quarkus.datasource.jdbc.min-size": "2",
+    "quarkus.datasource.jdbc.max-size": "10",
+    "kafka.bootstrap-servers": "kafka:29092",
+    "kafka.group-id": "app-changer-group",
+    "db.password": "root",
+    "app.node-id": "161",
+    "app.dispatcher.enabled": "true",
+    "app.dispatcher.url": "http://app-dispatcher-t:8085/get-datasoure-by-account",
+    "app.dispatcher.username": "APP_CHANGER",
+    "app.dispatcher.password": "xP7Llfm/e2eItNeGlxNYnQ=="
+  }
+}
