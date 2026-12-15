@@ -1,0 +1,258 @@
+# Правила алертов Grafana (unified alerting), файловый provisioning.
+# Alertmanager не используется: состояние правил смотрим в Grafana → Alerting.
+#
+# Формат: A (Prometheus query) → B (reduce) → C (threshold), condition = C.
+
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: itone-pipeline
+    folder: itone
+    interval: 1m
+    rules:
+      # --- Сервис недоступен -------------------------------------------------
+      - uid: itone-service-down
+        title: ServiceDown
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              datasource: {type: prometheus, uid: prometheus}
+              editorMode: code
+              expr: 'up{job=~"spring-actuator|quarkus-micrometer|generator-mock-files"} == 0'
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [], type: gt}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {params: [], type: last}
+                  type: query
+              datasource: {type: __expr__, uid: __expr__}
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [-1], type: gt}
+                  operator: {type: and}
+                  query: {params: [C]}
+                  reducer: {params: [], type: last}
+                  type: query
+              datasource: {type: __expr__, uid: __expr__}
+              expression: B
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: "Сервис {{ $labels.instance }} недоступен более 2 минут"
+          description: "Prometheus не может скрейпить таргет. Проверить контейнер и management-эндпоинт."
+        labels:
+          severity: critical
+          pipeline: itone
+        isPaused: false
+
+      # --- Высокая доля 5xx --------------------------------------------------
+      - uid: itone-http-5xx
+        title: HighHttpErrorRate
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              datasource: {type: prometheus, uid: prometheus}
+              editorMode: code
+              expr: |
+                sum by (application) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+                /
+                clamp_min(sum by (application) (rate(http_server_requests_seconds_count[5m])), 0.000001)
+              instant: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [], type: gt}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {params: [], type: last}
+                  type: query
+              datasource: {type: __expr__, uid: __expr__}
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              reducer: mean
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [0.05], type: gt}
+                  operator: {type: and}
+                  query: {params: [C]}
+                  reducer: {params: [], type: last}
+                  type: query
+              datasource: {type: __expr__, uid: __expr__}
+              expression: B
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: "5xx > 5% у {{ $labels.application }}"
+        labels:
+          severity: warning
+          pipeline: itone
+        isPaused: false
+
+      # --- Лаг консьюмеров ---------------------------------------------------
+      - uid: itone-kafka-lag
+        title: KafkaConsumerLagHigh
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              datasource: {type: prometheus, uid: prometheus}
+              editorMode: code
+              expr: |
+                clamp_min(
+                  max by (consumergroup, topic) (
+                    kafka_consumergroup_lag{consumergroup=~"my-consumer-group|app-changer-group"}
+                  ),
+                  0
+                )
+              instant: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [], type: gt}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {params: [], type: last}
+                  type: query
+              datasource: {type: __expr__, uid: __expr__}
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [1000], type: gt}
+                  operator: {type: and}
+                  query: {params: [C]}
+                  reducer: {params: [], type: last}
+                  type: query
+              datasource: {type: __expr__, uid: __expr__}
+              expression: B
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: "Lag {{ $labels.consumergroup }} / {{ $labels.topic }} > 1000"
+          description: "Потребитель не успевает обрабатывать сообщения. Проверить app-changer и целевую БД."
+        labels:
+          severity: warning
+          pipeline: itone
+        isPaused: false
+
+      # --- Heap --------------------------------------------------------------
+      - uid: itone-jvm-heap
+        title: JvmHeapHigh
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              datasource: {type: prometheus, uid: prometheus}
+              editorMode: code
+              expr: |
+                100
+                * sum by (application) (jvm_memory_used_bytes{area="heap"})
+                / clamp_min(sum by (application) (jvm_memory_max_bytes{area="heap"}), 1)
+              instant: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [], type: gt}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {params: [], type: last}
+                  type: query
+              datasource: {type: __expr__, uid: __expr__}
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              reducer: mean
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [90], type: gt}
+                  operator: {type: and}
+                  query: {params: [C]}
+                  reducer: {params: [], type: last}
+                  type: query
+              datasource: {type: __expr__, uid: __expr__}
+              expression: B
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: "Heap > 90% у {{ $labels.application }}"
+        labels:
+          severity: warning
+          pipeline: itone
+        isPaused: false

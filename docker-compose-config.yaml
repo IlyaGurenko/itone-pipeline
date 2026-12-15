@@ -229,6 +229,7 @@ services:
     container_name: generator-mock-files-t
     ports:
       - "8080:8080"
+      - "8090:8090"   # management-сервер метрик (/actuator/prometheus)
     volumes:
       - ./config/generator-mock-files:/app/config:ro
       - ./shared_exchange:/app/generated

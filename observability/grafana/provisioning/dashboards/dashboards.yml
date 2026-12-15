@@ -1,0 +1,16 @@
+apiVersion: 1
+
+providers:
+  - name: itone
+    orgId: 1
+    # Папку itone создаёт provisioning алертов; здесь находим её по имени,
+    # не задавая folderUid — иначе Grafana пытается создать вторую папку
+    # с тем же именем и падает с "folder with the same name already exists".
+    folder: itone
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

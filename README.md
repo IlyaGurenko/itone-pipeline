@@ -30,7 +30,8 @@ generator-mock-files → shared_exchange → publisher (PG + Oracle, WAIT)
 - ~15 ГБ свободного диска (образы, Gradle-кэш внутри build-стадий, тома БД)
 - Доступ в интернет: базовые образы, Gradle-зависимости, а в рантайме
   `sys-config-server` клонирует публичный `github.com/IlyaGurenko/config-server.git`
-- Свободные порты: `8080`, `8082`–`8086`, `9090`, `9092`, `1521`, `5432`, `8200`
+- Свободные порты: `8080`, `8082`–`8086`, `8090`, `9090`, `9092`, `3000`, `9091`, `9308`,
+  `1521`, `5432`, `8200`
 
 ## Быстрый старт
 
@@ -78,7 +79,9 @@ Vault, распечатывает его, включает KV v2 и засеив
 compose нельзя.
 
 Остальные compose-файлы: `docker-compose.yaml` — то же без конфиг-сервера и Vault
-(локальные конфиги), `docker-compose.core.yaml` — только инфраструктура + changer + adapter.
+(локальные конфиги), `docker-compose.core.yaml` — только инфраструктура + changer + adapter,
+`docker-compose-metrics.yaml` — overlay наблюдаемости (см. ниже), не меняет поведение стека
+без профиля `metrics`.
 
 ## Проверка
 
@@ -100,6 +103,46 @@ docker exec sys-config-server sh -c "git -C /tmp/config-repo log -1 --format='%H
 curl -s https://api.github.com/repos/IlyaGurenko/config-server/commits/main   # тот же sha
 curl -X POST http://localhost:8086/api/v1/config/refresh                      # синк сейчас
 ```
+
+## Наблюдаемость (Prometheus + Grafana)
+
+Метрики поднимаются отдельным overlay-файлом поверх любого основного compose:
+
+```bash
+docker compose -f docker-compose-config.yaml -f docker-compose-metrics.yaml \
+  --profile metrics up -d --build
+```
+
+| Сервис | Контейнер | Порты на хосте |
+|---|---|---|
+| Prometheus | `prometheus` | 9091 → 9090 (`9090` занят gRPC publisher) |
+| Grafana | `grafana` | 3000 |
+| kafka-exporter | `kafka-exporter` | 9308 |
+
+Без `--profile metrics` overlay не запускает ничего и не влияет на текущий стек.
+
+Grafana: <http://localhost:3000>, логин `admin`, пароль — `GRAFANA_ADMIN_PASSWORD`
+(по умолчанию `admin`). Через provisioning автоматически создаются:
+
+- datasource `Prometheus` (uid `prometheus`);
+- папка `itone` с дашбордами `itone-overview`, `itone-jvm`, `itone-pipeline` («где рвётся»);
+- правила алертов `ServiceDown`, `HighHttpErrorRate`, `KafkaConsumerLagHigh`, `JvmHeapHigh`
+  (состояние — в Grafana → Alerting; Alertmanager не используется).
+
+Что и откуда скрейпится:
+
+| Сервис | Endpoint |
+|---|---|
+| app-adapter | `app-adapter-t:8082/actuator/prometheus` |
+| publisher | `publisher-change-food-card-t:8081/actuator/prometheus` |
+| app-dispatcher | `app-dispatcher-t:8085/actuator/prometheus` |
+| app-changer | `app-changer-t:8080/q/metrics` |
+| sys-config-server | `sys-config-server:8080/q/metrics` |
+| generator-mock-files | `generator-mock-files-t:8090/actuator/prometheus` (management-порт, бизнес-API остаётся на 8080) |
+| kafka-exporter | `kafka-exporter:9308/metrics` |
+
+Важно: если сервис не входит в выбранный compose, его таргет будет `DOWN` — это ожидаемо.
+Наборы метрик появляются по мере внедрения по модулям, полный план — в `metrices.md`.
 
 ## Конфигурация
 
