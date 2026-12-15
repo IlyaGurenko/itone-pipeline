@@ -84,6 +84,34 @@ services:
       - default
       - food_bridge
 
+  sys-config-server:
+    image: sys-config-server:local
+    build:
+      context: ./sys-config-server
+      dockerfile: Dockerfile
+    container_name: sys-config-server
+    ports:
+      - "8086:8080"
+    environment:
+      CONFIG_SERVER_GIT_REPO_URL: ${CONFIG_SERVER_GIT_REPO_URL:-https://github.com/IlyaGurenko/config-server.git}
+      CONFIG_SERVER_GIT_BRANCH: ${CONFIG_SERVER_GIT_BRANCH:-main}
+      CONFIG_SERVER_GIT_LOCAL_DIR: /tmp/config-repo
+      CONFIG_SERVER_GIT_SYNC_INTERVAL: 30s
+      CONFIG_SERVER_SECRETS_MODE: ${CONFIG_SERVER_SECRETS_MODE:-jasypt}
+      CONFIG_SERVER_SECRETS_STRICT: ${CONFIG_SERVER_SECRETS_STRICT:-false}
+      JASYPT_ENCRYPTOR_PASSWORD: ${JASYPT_ENCRYPTOR_PASSWORD:-change-me}
+      TZ: Europe/Moscow
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/q/health/ready >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
   app-changer-t:
     image: app-changer:local
     build:
@@ -93,7 +121,11 @@ services:
     ports:
       - "8083:8080"
     environment:
-      QUARKUS_CONFIG_LOCATIONS: /work/config/application.properties
+      SYS_CONFIG_SERVER_URL: http://sys-config-server:8080
+      SYS_CONFIG_PROFILE: ${SYS_CONFIG_PROFILE:-jasypt}
+      SYS_CONFIG_ENABLED: ${SYS_CONFIG_ENABLED:-true}
+      SYS_CONFIG_FAIL_FAST: ${SYS_CONFIG_FAIL_FAST:-true}
+      QUARKUS_CONFIG_LOCATIONS: /work/config/application.yaml
       QUARKUS_DATASOURCE_JDBC_URL: "jdbc:postgresql://${PG_HOST_PRIMARY:-postgres}:${PG_PORT_PRIMARY:-5432},${PG_HOST_STANDBY:-postgres}:${PG_PORT_STANDBY:-5432}/itone_db?targetServerType=primary&connectTimeout=5&hostRecheckSeconds=10&options=-c%20timezone=Europe/Moscow"
       QUARKUS_DATASOURCE_USERNAME: itone_user
       QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-root}
@@ -109,6 +141,9 @@ services:
       - ./config/app-changer:/work/config:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      sys-config-server:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - default
@@ -123,6 +158,10 @@ services:
     ports:
       - "8084:8082"
     environment:
+      SYS_CONFIG_SERVER_URL: http://sys-config-server:8080
+      SYS_CONFIG_PROFILE: ${SYS_CONFIG_PROFILE:-jasypt}
+      SYS_CONFIG_ENABLED: ${SYS_CONFIG_ENABLED:-true}
+      SYS_CONFIG_FAIL_FAST: ${SYS_CONFIG_FAIL_FAST:-true}
       SPRING_CONFIG_LOCATION: file:/app/config/application.yaml
       ORACLE_HOST_PRIMARY: oracle
       ORACLE_PORT_PRIMARY: 1521
@@ -138,6 +177,9 @@ services:
     volumes:
       - ./config/app-adapter:/app/config:ro
       - ./app-adapter/logs:/app/logs
+    depends_on:
+      sys-config-server:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - default
