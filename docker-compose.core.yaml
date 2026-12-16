@@ -93,6 +93,7 @@ services:
     ports:
       - "8086:8080"
     environment:
+      SERVER_PORT: 8080
       CONFIG_SERVER_GIT_REPO_URL: ${CONFIG_SERVER_GIT_REPO_URL:-https://github.com/IlyaGurenko/config-server.git}
       CONFIG_SERVER_GIT_BRANCH: ${CONFIG_SERVER_GIT_BRANCH:-main}
       CONFIG_SERVER_GIT_LOCAL_DIR: /tmp/config-repo

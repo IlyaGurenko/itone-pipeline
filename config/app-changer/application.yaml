@@ -1,4 +1,6 @@
 quarkus:
+  application:
+    name: app-changer
   datasource:
     db-kind: postgresql
     username: itone_user
@@ -36,7 +38,7 @@ quarkus:
         level: DEBUG
     file:
       enabled: true
-      path: logs/node-${app.node-id:161}/app.log
+      path: logs/node-${app-changer.node-id:161}/app.log
       level: DEBUG
       format: "%d{yyyy-MM-dd HH:mm:ss,SSS} %-5p [%c{3.}] (%t) %s%e%n"
       rotation:
@@ -47,19 +49,16 @@ quarkus:
   native:
     builder-image: quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25
 
-kafka:
-  bootstrap-servers: ${KAFKA_BROKER_PRIMARY:kafka:29092},${KAFKA_BROKER_STANDBY:kafka:29092}
-  group-id: app-changer-group
-
-app:
+app-changer:
   node-id: 161
+  kafka:
+    bootstrap-servers: ${KAFKA_BROKER_PRIMARY:kafka:29092},${KAFKA_BROKER_STANDBY:kafka:29092}
+    group-id: app-changer-group
   dispatcher:
     enabled: ${DISPATCHER_ENABLED:true}
     url: ${DISPATCHER_URL:http://app-dispatcher-t:8085/get-datasoure-by-account}
     username: ${DISPATCHER_USERNAME:APP_CHANGER}
     password: ${DISPATCHER_PASSWORD:xP7Llfm/e2eItNeGlxNYnQ==}
-
-# AES Ключ шифрования (из файла secret.key)
-crypto:
-  key:
-    path: /work/config/secret.key
+  crypto:
+    key:
+      path: /work/config/secret.key

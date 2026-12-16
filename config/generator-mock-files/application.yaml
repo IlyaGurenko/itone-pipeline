@@ -1,4 +1,4 @@
-generator:
+generator-mock-files:
   files:
     server:
       port: 8080
@@ -31,6 +31,9 @@ generator:
         url: publisher-change-food-card-t:9090
     receiver:
       url: http://publisher-change-food-card-t:8081/api/files/upload
+
+  metrics:
+    port: 8090
 
   db:
     url: jdbc:oracle:thin:@//oracle:1521/XE

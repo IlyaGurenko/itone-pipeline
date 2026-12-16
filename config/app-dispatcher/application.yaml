@@ -51,6 +51,7 @@ spring:
 logging:
   config: /app/config/file-logback.xml
 
-dynamic:
-  log:
-    path: /app/logs
+app-dispatcher:
+  dynamic:
+    log:
+      path: /app/logs

@@ -71,6 +71,7 @@ services:
     ports:
       - "8086:8080"
     environment:
+      SERVER_PORT: 8080
       CONFIG_SERVER_GIT_REPO_URL: ${CONFIG_SERVER_GIT_REPO_URL:-https://github.com/IlyaGurenko/config-server.git}
       CONFIG_SERVER_GIT_BRANCH: ${CONFIG_SERVER_GIT_BRANCH:-main}
       CONFIG_SERVER_GIT_LOCAL_DIR: /tmp/config-repo
@@ -194,7 +195,7 @@ services:
       SYS_CONFIG_PROFILE: docker
       SYS_CONFIG_ENABLED: "true"
       SYS_CONFIG_FAIL_FAST: "true"
-      QUARKUS_CONFIG_LOCATIONS: /work/config/application.properties
+      QUARKUS_CONFIG_LOCATIONS: /work/config/application.yaml
       QUARKUS_DATASOURCE_JDBC_URL: "jdbc:postgresql://${PG_HOST_PRIMARY:-postgres}:${PG_PORT_PRIMARY:-5432},${PG_HOST_STANDBY:-postgres}:${PG_PORT_STANDBY:-5432}/itone_db?targetServerType=primary&connectTimeout=5&hostRecheckSeconds=10&options=-c%20timezone=Europe/Moscow"
       QUARKUS_DATASOURCE_USERNAME: itone_user
       QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-root}
@@ -242,7 +243,7 @@ services:
       TZ: Europe/Moscow
     command:
       - java
-      - -Dgenerator.file.property=/app/config/application.properties
+      - -Dgenerator.file.property=/app/config/application.yaml
       - -Dgenerator.file.logback=/app/config/file-logback.xml
       - -jar
       - /app/app.jar

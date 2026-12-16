@@ -1,7 +1,7 @@
 <configuration>
 
-    <!-- Поддержка свойства Spring Boot dynamic.log.path и переменной DYNAMIC_LOG_PATH -->
-    <springProperty scope="context" name="dynamicLogPath" source="dynamic.log.path" defaultValue="logs"/>
+    <!-- Поддержка свойства Spring Boot app-dispatcher.dynamic.log.path и переменной DYNAMIC_LOG_PATH -->
+    <springProperty scope="context" name="dynamicLogPath" source="app-dispatcher.dynamic.log.path" defaultValue="logs"/>
 
     <!-- 1. Вывод в консоль -->
     <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">

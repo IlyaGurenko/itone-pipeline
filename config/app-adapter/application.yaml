@@ -54,33 +54,27 @@ spring:
 mybatis:
   config-location: classpath:mybatis-config.xml
 
-batch:
-  size: 100
-  fetch-size: 10000
-  timeout:
-    worker:
-      delay: 1000
-
-recovery:
-  stuck-records:
-    delay: 300000
-
-app:
-  adapter:
-    producer:
-      pool-size: 2
-    consumer:
-      pool-size: 2
-
-pc:
-  number: 161
-
 logging:
   config: /app/config/file-logback.xml
 
-dynamic:
-  log:
-    path: /app/logs/gru-adapter-161
-
-changer:
-  url: ${CHANGER_URL:http://app-changer-t:8080}
+app-adapter:
+  batch:
+    size: 100
+    fetch-size: 10000
+    timeout:
+      worker:
+        delay: 1000
+  recovery:
+    stuck-records:
+      delay: 300000
+  producer:
+    pool-size: 2
+  consumer:
+    pool-size: 2
+  pc:
+    number: 161
+  dynamic:
+    log:
+      path: /app/logs/gru-adapter-161
+  changer:
+    url: ${CHANGER_URL:http://app-changer-t:8080}
