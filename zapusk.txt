@@ -1,3 +1,4 @@
 
     docker compose -f docker-compose-config.yaml up -d --build
     docker compose -f docker-compose.core.yaml --profile infra up -d --build
+    docker compose -f docker-compose-config.yaml -f docker-compose-metrics.yaml -f docker-compose-logs.yaml --profile metrics --profile logs up -d

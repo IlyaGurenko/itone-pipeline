@@ -1,0 +1,16 @@
+apiVersion: 1
+
+# Источник данных Loki для логов контейнеров (собирает Grafana Alloy).
+# Datasource создаётся всегда при старте Grafana; если Loki не запущен
+# (не подключён overlay docker-compose-logs.yaml), запросы к нему просто
+# вернут ошибку подключения, на метрики это не влияет.
+datasources:
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    isDefault: false
+    editable: false
+    jsonData:
+      maxLines: 1000

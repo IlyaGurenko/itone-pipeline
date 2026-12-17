@@ -30,8 +30,8 @@ generator-mock-files → shared_exchange → publisher (PG + Oracle, WAIT)
 - ~15 ГБ свободного диска (образы, Gradle-кэш внутри build-стадий, тома БД)
 - Доступ в интернет: базовые образы, Gradle-зависимости, а в рантайме
   `sys-config-server` клонирует публичный `github.com/IlyaGurenko/config-server.git`
-- Свободные порты: `8080`, `8082`–`8086`, `8090`, `9090`, `9092`, `3000`, `9091`, `9308`,
-  `1521`, `5432`, `8200`
+- Свободные порты: `8080`, `8081`–`8086`, `8090`, `9090`, `9092`, `3000`, `9091`, `9308`,
+  `3100`, `12345`, `1521`, `5432`, `8200`
 
 ## Быстрый старт
 
@@ -80,8 +80,9 @@ compose нельзя.
 
 Остальные compose-файлы: `docker-compose.yaml` — то же без конфиг-сервера и Vault
 (локальные конфиги), `docker-compose.core.yaml` — только инфраструктура + changer + adapter,
-`docker-compose-metrics.yaml` — overlay наблюдаемости (см. ниже), не меняет поведение стека
-без профиля `metrics`.
+`docker-compose-metrics.yaml` — overlay метрик (см. ниже), не меняет поведение стека
+без профиля `metrics`, `docker-compose-logs.yaml` — overlay логов Loki + Alloy
+(профиль `logs`).
 
 ## Проверка
 
@@ -143,6 +144,47 @@ Grafana: <http://localhost:3000>, логин `admin`, пароль — `GRAFANA_
 
 Важно: если сервис не входит в выбранный compose, его таргет будет `DOWN` — это ожидаемо.
 Наборы метрик появляются по мере внедрения по модулям, полный план — в `metrices.md`.
+
+## Логи (Grafana Alloy + Grafana Loki)
+
+Централизованные логи поднимаются отдельным overlay-файлом `docker-compose-logs.yaml`
+(профиль `logs`) и подключаются поверх основного compose и метрик:
+
+```bash
+docker compose -f docker-compose-config.yaml \
+  -f docker-compose-metrics.yaml -f docker-compose-logs.yaml \
+  --profile metrics --profile logs up -d
+```
+
+| Сервис | Контейнер | Порты на хосте |
+|---|---|---|
+| Loki | `loki` | 3100 → 3100 |
+| Alloy | `alloy` | 12345 (UI и self-metrics) |
+
+Как работает:
+
+- **Alloy** монтирует `/var/run/docker.sock` (read-only), находит контейнеры
+  `itone-pipeline` (`app-adapter-t`, `app-changer-t`, `app-dispatcher-t`,
+  `generator-mock-files-t`, `publisher-change-food-card-t`, `sys-config-server`,
+  `postgres-db`, `oracle-db`, `kafka`, `vault`), читает их stdout/stderr и
+  отправляет строки в Loki `http://loki:3100/loki/api/v1/push`;
+- метки потока: `job="itone-docker"`, `container`, `service`, `compose_project`,
+  `stream`, а также `level` (INFO/WARN/ERROR), извлечённый из формата logback;
+- **Loki** хранит данные в томе `loki_data`, retention 7 дней, схема TSDB v13;
+- **Grafana** при провижининге получает datasource `Loki` (uid `loki`) и дашборд
+  `itone-logs` (папка `itone`) с выбором контейнера.
+
+Проверка:
+
+```bash
+curl -s http://localhost:3100/ready
+curl -s http://localhost:3100/loki/api/v1/labels
+# UI Alloy: http://localhost:12345
+# Grafana → Explore → Loki или дашборд itone / itone-logs
+```
+
+Без `--profile logs` Loki и Alloy не запускаются; datasource Loki в Grafana
+остаётся настроенным, но недоступным, пока не поднят контейнер `loki`.
 
 ## Конфигурация
 

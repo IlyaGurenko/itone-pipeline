@@ -1,0 +1,77 @@
+// Конфигурация Grafana Alloy для сбора логов контейнеров itone-pipeline.
+//
+// Alloy читает stdout/stderr Docker-контейнеров через Docker socket,
+// обогащает строки метками (container, service, compose_project, stream)
+// и отправляет их в Loki по HTTP (http://loki:3100/loki/api/v1/push).
+//
+// Логи всех прикладных сервисов дублируются в STDOUT (см. file-logback.xml),
+// поэтому отдельное чтение файлов с хоста не требуется.
+
+discovery.docker "itone" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "10s"
+}
+
+discovery.relabel "itone_logs" {
+  targets = discovery.docker.itone.targets
+
+  // Берём только контейнеры itone-pipeline (прикладные сервисы + инфраструктура).
+  // Сам Alloy, Loki, Grafana и Prometheus не собираем, чтобы не было шума и рекурсии.
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(app-adapter-t|app-changer-t|app-dispatcher-t|generator-mock-files-t|publisher-change-food-card-t|sys-config-server|postgres-db|oracle-db|kafka|vault)"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "(.+)"
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = "(.+)"
+    target_label  = "compose_project"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+}
+
+loki.source.docker "itone" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.itone_logs.output
+  labels     = { job = "itone-docker" }
+  forward_to = [loki.process.itone.receiver]
+}
+
+// Разбор типового формата logback:
+// 2026-12-17 10:00:00.123 [thread] INFO  logger - message
+loki.process "itone" {
+  stage.regex {
+    expression = `^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \[[^\]]*\]\s+(?P<level>[A-Z]+)\s+`
+  }
+
+  stage.labels {
+    values = {
+      level = "",
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

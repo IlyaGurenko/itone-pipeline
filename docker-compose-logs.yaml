@@ -1,0 +1,59 @@
+# Overlay для централизованных логов: Grafana Loki + Grafana Alloy.
+#
+# Подключается ПОВЕРХ основного compose (и overlay метрик, если нужна Grafana):
+#   docker compose -f docker-compose-config.yaml \
+#     -f docker-compose-metrics.yaml -f docker-compose-logs.yaml \
+#     --profile metrics --profile logs up -d
+#
+# Без --profile logs сервисы этого файла не запускаются.
+# Alloy монтирует docker.sock и собирает stdout/stderr контейнеров itone-pipeline,
+# отправляя их в Loki; Grafana получает datasource Loki из provisioning.
+# Сеть food_bridge — external, должна быть создана заранее:
+#   docker network create food_bridge
+
+services:
+  loki:
+    image: grafana/loki:3.3.4
+    container_name: loki
+    profiles: ["logs"]
+    ports:
+      - "3100:3100"
+    command:
+      - -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./observability/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
+  alloy:
+    image: grafana/alloy:v1.5.1
+    container_name: alloy
+    profiles: ["logs"]
+    ports:
+      - "12345:12345"   # UI и self-metrics Alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    depends_on:
+      - loki
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
+volumes:
+  loki_data:
+  alloy_data:
+
+networks:
+  food_bridge:
+    external: true
