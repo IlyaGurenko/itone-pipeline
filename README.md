@@ -169,7 +169,7 @@ docker compose -f docker-compose-config.yaml \
   `postgres-db`, `oracle-db`, `kafka`, `vault`), читает их stdout/stderr и
   отправляет строки в Loki `http://loki:3100/loki/api/v1/push`;
 - метки потока: `job="itone-docker"`, `container`, `service`, `compose_project`,
-  `stream`, а также `level` (INFO/WARN/ERROR), извлечённый из формата logback;
+  `stream`, а также `level` (DEBUG/INFO/WARN/ERROR), извлечённый из форматов logback и Quarkus;
 - **Loki** хранит данные в томе `loki_data`, retention 7 дней, схема TSDB v13;
 - **Grafana** при провижининге получает datasource `Loki` (uid `loki`) и дашборд
   `itone-logs` (папка `itone`) с выбором контейнера.

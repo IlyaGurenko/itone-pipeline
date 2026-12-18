@@ -54,11 +54,13 @@ loki.source.docker "itone" {
   forward_to = [loki.process.itone.receiver]
 }
 
-// Разбор типового формата logback:
-// 2026-12-17 10:00:00.123 [thread] INFO  logger - message
+// Разбор форматов логов сервисов:
+// 1) logback:   2026-12-17 10:00:00.123 [thread] INFO  logger - message
+// 2) Quarkus:   2026-12-17 10:00:00,123 INFO  [logger] (thread) message
+//    (у Quarkus время с запятой и без [thread] перед уровнем)
 loki.process "itone" {
   stage.regex {
-    expression = `^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \[[^\]]*\]\s+(?P<level>[A-Z]+)\s+`
+    expression = `^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}[.,]\d{3}(?: \[[^\]]*\])?\s+(?P<level>TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\b`
   }
 
   stage.labels {
