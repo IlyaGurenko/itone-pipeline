@@ -10,6 +10,7 @@ INIT_DIR="${VAULT_INIT_DIR:-/vault/init}"
 SERVICE_TOKEN="${VAULT_SERVICE_TOKEN:-itone-local-root-token-0001}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-root}"
 ORACLE_PASSWORD="${ORACLE_PASSWORD:-root}"
+GENERATOR_DISPATCHER_PASSWORD="${GENERATOR_DISPATCHER_PASSWORD:-12345678}"
 
 mkdir -p "$INIT_DIR"
 
@@ -101,6 +102,7 @@ seed common postgres_password="$POSTGRES_PASSWORD" oracle_password="$ORACLE_PASS
 seed app-adapter db_password="$POSTGRES_PASSWORD" oracle_password="$ORACLE_PASSWORD"
 seed app-changer db_password="$POSTGRES_PASSWORD"
 seed app-dispatcher db_password="$POSTGRES_PASSWORD"
+seed generator-mock-files db_password="$ORACLE_PASSWORD" pg_password="$POSTGRES_PASSWORD" dispatcher_password="$GENERATOR_DISPATCHER_PASSWORD"
 seed publisher postgres_password="$POSTGRES_PASSWORD" oracle_password="$ORACLE_PASSWORD"
 
 echo "[vault-init] done"
