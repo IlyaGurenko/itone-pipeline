@@ -16,6 +16,9 @@ X-Auth-Password: xP7Llfm/e2eItNeGlxNYnQ==
   "codeBank": 1,
   "codeFilial": 2,
   "nameAES": "GPB",
-  "countRecords": 1000000,
+  "countRecords": 10000,
   "countFiles": 10
 }
+
+### test error log
+GET http://localhost:8085/test-error
