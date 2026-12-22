@@ -10,9 +10,9 @@ copy .env.example .env
 
 ## Основные варианты запуска
 
-### 1. Полный стенд (Vault + `sys-config-server` + все сервисы + Prometheus/Grafana + Loki/Alloy)
+### 1. Полный стенд (Vault + `sys-config-server` + все сервисы + Prometheus/Grafana + Loki/Alloy + Tempo)
 ```powershell
-docker compose -f docker-compose-config.yaml -f docker-compose-metrics.yaml -f docker-compose-logs.yaml --profile metrics --profile logs up -d --build
+docker compose -f docker-compose-config.yaml -f docker-compose-metrics.yaml -f docker-compose-logs.yaml -f docker-compose-tracing.yaml --profile metrics --profile logs --profile tracing up -d --build
 ```
 
 ### 2. Централизованный конфиг + метрики (без логов Loki/Alloy)
@@ -47,7 +47,7 @@ docker compose up -d postgres oracle kafka
 
 * **Остановить всё:**
   ```powershell
-  docker compose -f docker-compose-config.yaml -f docker-compose-metrics.yaml -f docker-compose-logs.yaml --profile metrics --profile logs down --remove-orphans
+  docker compose -f docker-compose-config.yaml -f docker-compose-metrics.yaml -f docker-compose-logs.yaml -f docker-compose-tracing.yaml --profile metrics --profile logs --profile tracing down --remove-orphans
   ```
   *(Добавить `-v`, чтобы полностью сбросить БД, Kafka и Vault.)*
 
@@ -75,6 +75,7 @@ docker compose up -d postgres oracle kafka
 | **Grafana** (`admin` / `admin`) | `http://localhost:3000` |
 | **Prometheus** | `http://localhost:9091` |
 | **Loki** | `http://localhost:3100` |
+| **Tempo** (UI/API, OTLP 4317/4318) | `http://localhost:3200` |
 | **Vault** | `http://localhost:8200` |
 | **sys-config-server** | `http://localhost:8086` |
 | **generator-mock-files** | `http://localhost:8080` (метрики `:8090`) |

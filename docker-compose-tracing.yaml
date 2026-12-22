@@ -1,0 +1,38 @@
+# Overlay для распределённого трейсинга: Grafana Tempo (OTLP).
+#
+# Подключается ПОВЕРХ основного compose (и overlay метрик, если нужна Grafana):
+#   docker compose -f docker-compose-config.yaml \
+#     -f docker-compose-metrics.yaml -f docker-compose-tracing.yaml \
+#     --profile metrics --profile tracing up -d
+#
+# Без --profile tracing сервисы этого файла не запускаются.
+# Сервисы пайплайна отправляют OTLP-трейсы на tempo:4317 (gRPC) / tempo:4318 (HTTP);
+# Grafana получает datasource Tempo из provisioning.
+# Сеть food_bridge — external, должна быть создана заранее:
+#   docker network create food_bridge
+
+services:
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: tempo
+    profiles: ["tracing"]
+    command:
+      - -config.file=/etc/tempo/tempo.yml
+    ports:
+      - "3200:3200"   # HTTP API и UI Tempo
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+    volumes:
+      - ./observability/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - tempo_data:/var/tempo
+    restart: unless-stopped
+    networks:
+      - default
+      - food_bridge
+
+volumes:
+  tempo_data:
+
+networks:
+  food_bridge:
+    external: true

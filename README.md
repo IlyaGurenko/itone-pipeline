@@ -31,7 +31,7 @@ generator-mock-files → shared_exchange → publisher (PG + Oracle, WAIT)
 - Доступ в интернет: базовые образы, Gradle-зависимости, а в рантайме
   `sys-config-server` клонирует публичный `github.com/IlyaGurenko/config-server.git`
 - Свободные порты: `8080`, `8081`–`8086`, `8090`, `9090`, `9092`, `3000`, `9091`, `9308`,
-  `3100`, `12345`, `1521`, `5432`, `8200`
+  `3100`, `12345`, `3200`, `4317`, `4318`, `1521`, `5432`, `8200`
 
 ## Быстрый старт
 
@@ -82,7 +82,8 @@ compose нельзя.
 (локальные конфиги), `docker-compose.core.yaml` — только инфраструктура + changer + adapter,
 `docker-compose-metrics.yaml` — overlay метрик (см. ниже), не меняет поведение стека
 без профиля `metrics`, `docker-compose-logs.yaml` — overlay логов Loki + Alloy
-(профиль `logs`).
+(профиль `logs`), `docker-compose-tracing.yaml` — overlay трейсинга Grafana Tempo
+(профиль `tracing`).
 
 ## Проверка
 
@@ -185,6 +186,58 @@ curl -s http://localhost:3100/loki/api/v1/labels
 
 Без `--profile logs` Loki и Alloy не запускаются; datasource Loki в Grafana
 остаётся настроенным, но недоступным, пока не поднят контейнер `loki`.
+
+## Трейсинг (Grafana Tempo)
+
+Распределённый трейсинг поднимается отдельным overlay-файлом `docker-compose-tracing.yaml`
+(профиль `tracing`) поверх основного compose и метрик (Grafana нужна для просмотра):
+
+```bash
+docker compose -f docker-compose-config.yaml \
+  -f docker-compose-metrics.yaml -f docker-compose-tracing.yaml \
+  --profile metrics --profile tracing up -d --build
+```
+
+Полный стенд с метриками, логами и трейсами:
+
+```bash
+docker compose -f docker-compose-config.yaml \
+  -f docker-compose-metrics.yaml -f docker-compose-logs.yaml -f docker-compose-tracing.yaml \
+  --profile metrics --profile logs --profile tracing up -d --build
+```
+
+| Сервис | Контейнер | Порты на хосте |
+|---|---|---|
+| Tempo | `tempo` | 3200 (HTTP API/UI), 4317 (OTLP gRPC), 4318 (OTLP HTTP) |
+
+Как работает:
+
+- **Tempo** `grafana/tempo:2.6.1` — single-binary, хранит трейсы локально в томе `tempo_data`,
+  retention 72 часа; принимает OTLP по gRPC (`4317`) и HTTP (`4318`), конфиг —
+  `observability/tempo/tempo.yml`;
+- микросервисы отправляют трейсы по OTLP:
+  - Spring Boot (`app-adapter`, `publisher`, `app-dispatcher`) — `micrometer-tracing-bridge-otel`
+    + `opentelemetry-exporter-otlp` (HTTP OTLP `http://tempo:4318/v1/traces`);
+  - Quarkus (`app-changer`, `sys-config-server`) — расширение `quarkus-opentelemetry`
+    (OTLP gRPC `http://tempo:4317`);
+  - `generator-mock-files` — OpenTelemetry SDK + OTLP gRPC exporter, server-спаны HTTP-запросов
+    и клиентские спаны отправки файлов;
+- **Grafana** при провижининге получает datasource `Tempo` (uid `tempo`) с включёнными
+  node graph и связками traces → logs (Loki) / traces → metrics (Prometheus).
+
+Проверка:
+
+```bash
+curl -s http://localhost:3200/ready
+curl -s http://localhost:3200/api/status/buildinfo
+# Grafana → Explore → Tempo, либо http://localhost:3200
+```
+
+Без `--profile tracing` контейнер `tempo` не запускается; при остановленном Tempo сервисы
+продолжают работать, а экспорт трейсов просто не доставляется (отключается переменной
+`OTEL_SDK_DISABLED=true` / `TRACING_ENABLED=false`). Точка приёма OTLP переопределяется
+переменными `OTEL_EXPORTER_OTLP_ENDPOINT` (Quarkus/generator) и
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` (Spring Boot).
 
 ## Конфигурация
 

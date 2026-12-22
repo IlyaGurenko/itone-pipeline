@@ -23,6 +23,24 @@ management:
     metrics:
       export:
         enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      enabled: ${TRACING_ENABLED:true}
+      otlp:
+        enabled: ${TRACING_ENABLED:true}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          transport: http
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://tempo:4318/v1/traces}
+  # OTLP-метрики в Tempo не отправляем: метрики идут в Prometheus
+  otlp:
+    metrics:
+      export:
+        enabled: false
 
 spring:
   application:
