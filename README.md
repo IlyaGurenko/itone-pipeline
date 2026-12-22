@@ -223,7 +223,13 @@ docker compose -f docker-compose-config.yaml \
   - `generator-mock-files` — OpenTelemetry SDK + OTLP gRPC exporter, server-спаны HTTP-запросов
     и клиентские спаны отправки файлов;
 - **Grafana** при провижининге получает datasource `Tempo` (uid `tempo`) с включёнными
-  node graph и связками traces → logs (Loki) / traces → metrics (Prometheus).
+  node graph и связками traces → logs (Loki) / traces → metrics (Prometheus);
+- сквозной трейс запроса баланса: `app-adapter` (`kafka send gru.balance.request`) →
+  `app-changer` (`kafka consume gru.balance.request` → `changer process transaction` →
+  `POST dispatcher` → `db procedure changer_data_account` →
+  `kafka send gru.balance.response`) → `app-adapter` (`kafka consume gru.balance.response`).
+  Контекст между воркерами `app-changer` хранится по id транзакции, в Kafka передаётся через
+  заголовки (`traceparent`/`tracestate`), в gRPC generator → publisher — через metadata.
 
 Проверка:
 
