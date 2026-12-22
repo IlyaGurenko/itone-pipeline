@@ -1,0 +1,27 @@
+apiVersion: 1
+
+# Источник данных Tempo для распределённого трейсинга (OTLP).
+# Datasource создаётся всегда при старте Grafana; если Tempo не запущен
+# (не подключён overlay docker-compose-tracing.yaml), запросы к нему просто
+# вернут ошибку подключения, на метрики и логи это не влияет.
+datasources:
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    isDefault: false
+    editable: false
+    jsonData:
+      nodeGraph:
+        enabled: true
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: '-1h'
+        spanEndTimeShift: '1h'
+        filterByTraceID: true
+        filterBySpanID: false
+      tracesToMetrics:
+        datasourceUid: prometheus
+        spanStartTimeShift: '-1m'
+        spanEndTimeShift: '1m'
