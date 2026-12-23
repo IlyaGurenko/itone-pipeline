@@ -78,8 +78,8 @@ docker compose up -d postgres oracle kafka
 | **Tempo** (UI/API, OTLP 4317/4318) | `http://localhost:3200` |
 | **Vault** | `http://localhost:8200` |
 | **sys-config-server** | `http://localhost:8086` |
-| **generator-mock-files** | `http://localhost:8080` (метрики `:8090`) |
-| **publisher-change-food-card** | `http://localhost:8082` (gRPC `:9090`) |
+| **app-generator** | `http://localhost:8080` (метрики `:8090`) |
+| **app-publisher** | `http://localhost:8082` (gRPC `:9090`) |
 | **app-changer** | `http://localhost:8083` |
 | **app-adapter** | `http://localhost:8084` |
 | **app-dispatcher** | `http://localhost:8085` |

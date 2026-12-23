@@ -4,7 +4,7 @@
 и запросов баланса. Собирается и запускается через Docker Compose.
 
 ```
-generator-mock-files → shared_exchange → publisher (PG + Oracle, WAIT)
+app-generator → shared_exchange → app-publisher (PG + Oracle, WAIT)
 → app-adapter (Kafka gru.balance.request) → app-changer (процедура в БД клиента)
 → Kafka gru.balance.response → app-adapter (GRU_VISTA_TAB / GRU_REJECT_TAB)
 ```
@@ -16,8 +16,8 @@ generator-mock-files → shared_exchange → publisher (PG + Oracle, WAIT)
 | `app-adapter` | Spring Boot 3.3.5, Java 21 | Мост Kafka ↔ Oracle: запрос баланса, обновление `GRU_VISTA_TAB` |
 | `app-changer` | Quarkus 3.26.4, Java 25 (native) | Ядро обработки: вызов `changer_data_account` |
 | `app-dispatcher` | Kotlin, Spring Boot 4.0.10, Java 25 | Реестр счетов и выдача JDBC-маршрутов |
-| `generator-mock-files` | gRPC 1.62.2 | Генерация mock-файлов, регистрация счетов |
-| `publisher-change-food-card` | Spring Boot 3.3.5, Java 21 | Приём файлов, парсинг, запись в PG + Oracle |
+| `app-generator` | gRPC 1.62.2 | Генерация mock-файлов, регистрация счетов |
+| `app-publisher` | Spring Boot 3.3.5, Java 21 | Приём файлов, парсинг, запись в PG + Oracle |
 | `sys-config-server` | Quarkus 4.0.1, Java 25 | Конфиг-сервер: Git + Vault + Jasypt |
 
 Все модули подключены как **git submodules**.
@@ -69,8 +69,8 @@ git submodule update --init --recursive
 | kafka | `kafka` | 9092 |
 | app-dispatcher | `app-dispatcher-t` | 8085 |
 | app-changer | `app-changer-t` | 8083 → 8080 |
-| generator-mock-files | `generator-mock-files-t` | 8080 |
-| publisher | `publisher-change-food-card-t` | 8082 → 8081, gRPC 9090 |
+| app-generator | `app-generator-t` | 8080 |
+| app-publisher | `app-publisher-t` | 8082 → 8081, gRPC 9090 |
 | app-adapter | `app-adapter-t` | 8084 → 8082 |
 
 `vault-init` — одноразовый контейнер (`Exited (0)` после работы): инициализирует
@@ -136,11 +136,11 @@ Grafana: <http://localhost:3000>, логин `admin`, пароль — `GRAFANA_
 | Сервис | Endpoint |
 |---|---|
 | app-adapter | `app-adapter-t:8082/actuator/prometheus` |
-| publisher | `publisher-change-food-card-t:8081/actuator/prometheus` |
+| app-publisher | `app-publisher-t:8081/actuator/prometheus` |
 | app-dispatcher | `app-dispatcher-t:8085/actuator/prometheus` |
 | app-changer | `app-changer-t:8080/q/metrics` |
 | sys-config-server | `sys-config-server:8080/q/metrics` |
-| generator-mock-files | `generator-mock-files-t:8090/actuator/prometheus` (management-порт, бизнес-API остаётся на 8080) |
+| app-generator | `app-generator-t:8090/actuator/prometheus` (management-порт, бизнес-API остаётся на 8080) |
 | kafka-exporter | `kafka-exporter:9308/metrics` |
 
 Важно: если сервис не входит в выбранный compose, его таргет будет `DOWN` — это ожидаемо.
@@ -166,7 +166,7 @@ docker compose -f docker-compose-config.yaml \
 
 - **Alloy** монтирует `/var/run/docker.sock` (read-only), находит контейнеры
   `itone-pipeline` (`app-adapter-t`, `app-changer-t`, `app-dispatcher-t`,
-  `generator-mock-files-t`, `publisher-change-food-card-t`, `sys-config-server`,
+  `app-generator-t`, `app-publisher-t`, `sys-config-server`,
   `postgres-db`, `oracle-db`, `kafka`, `vault`), читает их stdout/stderr и
   отправляет строки в Loki `http://loki:3100/loki/api/v1/push`;
 - метки потока: `job="itone-docker"`, `container`, `service`, `compose_project`,
@@ -220,7 +220,7 @@ docker compose -f docker-compose-config.yaml \
     + `opentelemetry-exporter-otlp` (HTTP OTLP `http://tempo:4318/v1/traces`);
   - Quarkus (`app-changer`, `sys-config-server`) — расширение `quarkus-opentelemetry`
     (OTLP gRPC `http://tempo:4317`);
-  - `generator-mock-files` — OpenTelemetry SDK + OTLP gRPC exporter, server-спаны HTTP-запросов
+  - `app-generator` — OpenTelemetry SDK + OTLP gRPC exporter, server-спаны HTTP-запросов
     и клиентские спаны отправки файлов;
 - **Grafana** при провижининге получает datasource `Tempo` (uid `tempo`) с включёнными
   node graph и связками traces → logs (Loki) / traces → metrics (Prometheus).
@@ -281,7 +281,7 @@ app:
 ### Vault (KV v2)
 
 Vault в compose инициализируется контейнером `vault-init`: KV v2 смонтирован в `secret/`,
-заведён сервисный токен и засеяны секреты `secret/itone/{common,app-adapter,app-changer,app-dispatcher,publisher}`.
+заведён сервисный токен и засеяны секреты `secret/itone/{common,app-adapter,app-changer,app-dispatcher,app-generator,app-publisher}`.
 
 Записать или обновить секрет (токен = `VAULT_SERVICE_TOKEN` из `.env`):
 

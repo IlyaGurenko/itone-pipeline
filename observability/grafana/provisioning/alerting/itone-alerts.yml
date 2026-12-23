@@ -22,7 +22,7 @@ groups:
             model:
               datasource: {type: prometheus, uid: prometheus}
               editorMode: code
-              expr: 'up{job=~"spring-actuator|quarkus-micrometer|generator-mock-files"} == 0'
+              expr: 'up{job=~"spring-actuator|quarkus-micrometer|app-generator"} == 0'
               instant: true
               intervalMs: 1000
               maxDataPoints: 43200

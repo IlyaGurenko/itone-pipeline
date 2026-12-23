@@ -2,11 +2,11 @@
 	path = app-changer
 	url = https://github.com/IlyaGurenko/app-changer
 [submodule "generator-mock-files"]
-	path = generator-mock-files
-	url = https://github.com/IlyaGurenko/generator-mock-files
+	path = app-generator
+	url = https://github.com/IlyaGurenko/app-generator
 [submodule "publisher-change-food-card"]
-	path = publisher-change-food-card
-	url = https://github.com/IlyaGurenko/publisher-change-food-card
+	path = app-publisher
+	url = https://github.com/IlyaGurenko/app-publisher
 [submodule "app-adapter"]
 	path = app-adapter
 	url = https://github.com/IlyaGurenko/app-adapter

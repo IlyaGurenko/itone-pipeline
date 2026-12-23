@@ -32,19 +32,20 @@ quarkus:
   log:
     console:
       enabled: true
+      format: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%t] %-5p %c{36} - %s%e%n"
     level: INFO
     category:
       "ru.itone.illya4gurenko":
-        level: DEBUG
+        level: INFO
     file:
       enabled: true
       path: logs/node-${app-changer.node-id:161}/app.log
-      level: DEBUG
-      format: "%d{yyyy-MM-dd HH:mm:ss,SSS} %-5p [%c{3.}] (%t) %s%e%n"
+      level: INFO
+      format: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%t] %-5p %c{36} - %s%e%n"
       rotation:
         file-suffix: .yyyy-MM-dd.gz
-        max-file-size: 10M
-        max-backup-index: 30
+        max-file-size: 25M
+        max-backup-index: 3
         rotate-on-boot: false
   native:
     builder-image: quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25

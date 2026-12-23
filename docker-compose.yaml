@@ -115,25 +115,25 @@ services:
       - default
       - food_bridge
 
-  generator-mock-files-t:
-    image: generator-mock-files:local
+  app-generator-t:
+    image: app-generator:local
     build:
-      context: ./generator-mock-files
+      context: ./app-generator
       dockerfile: Dockerfile
-    container_name: generator-mock-files-t
+    container_name: app-generator-t
     ports:
       - "8080:8080"
       - "8090:8090"   # management-сервер метрик (/actuator/prometheus)
     volumes:
-      - ./config/generator-mock-files:/app/config:ro
+      - ./config/app-generator:/app/config:ro
       - ./shared_exchange:/app/generated
-      - ./generator-mock-files/logs:/app/logs
+      - ./app-generator/logs:/app/logs
     environment:
       TZ: Europe/Moscow
     command:
       - java
-      - -Dgenerator.file.property=/app/config/application.yaml
-      - -Dgenerator.file.logback=/app/config/file-logback.xml
+      - -Dapp-generator.file.property=/app/config/application.yaml
+      - -Dapp-generator.file.logback=/app/config/file-logback.xml
       - -jar
       - /app/app.jar
     depends_on:
@@ -146,12 +146,12 @@ services:
       - default
       - food_bridge
 
-  publisher-change-food-card-t:
-    image: publisher-change-food-card:local
+  app-publisher-t:
+    image: app-publisher:local
     build:
-      context: ./publisher-change-food-card
+      context: ./app-publisher
       dockerfile: Dockerfile
-    container_name: publisher-change-food-card-t
+    container_name: app-publisher-t
     ports:
       - "8082:8081"
       - "9090:9090"
@@ -169,9 +169,9 @@ services:
       TZ: Europe/Moscow
       SPRING_JPA_PROPERTIES_ORACLE_JDBC_TIMEZONEASREGION: "false"
     volumes:
-      - ./publisher-change-food-card/data:/app/data
+      - ./app-publisher/data:/app/data
       - ./shared_exchange:/app/input_files
-      - ./config/publisher-change-food-card:/app/config:ro
+      - ./config/app-publisher:/app/config:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -211,7 +211,7 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
-      publisher-change-food-card-t:
+      app-publisher-t:
         condition: service_started
     restart: unless-stopped
     networks:

@@ -1,4 +1,4 @@
-generator-mock-files:
+app-generator:
   files:
     server:
       port: 8080
@@ -28,9 +28,9 @@ generator-mock-files:
       invalid: 0
     grpc:
       receiver:
-        url: publisher-change-food-card-t:9090
+        url: app-publisher-t:9090
     receiver:
-      url: http://publisher-change-food-card-t:8081/api/files/upload
+      url: http://app-publisher-t:8081/api/files/upload
 
   metrics:
     port: 8090

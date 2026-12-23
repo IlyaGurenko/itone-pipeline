@@ -186,13 +186,13 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "up{job=\"spring-actuator\",instance=\"publisher-change-food-card-t:8081\"}",
+          "expr": "up{job=\"spring-actuator\",instance=\"app-publisher-t:8081\"}",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "publisher",
+      "title": "app-publisher",
       "type": "stat"
     },
     {
@@ -449,7 +449,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Отдельный management-сервер generator-mock-files, порт 8090.",
+      "description": "Отдельный management-сервер app-generator, порт 8090.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -518,13 +518,13 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "up{job=\"generator-mock-files\",instance=\"generator-mock-files-t:8090\"}",
+          "expr": "up{job=\"app-generator\",instance=\"app-generator-t:8090\"}",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "generator",
+      "title": "app-generator",
       "type": "stat"
     },
     {

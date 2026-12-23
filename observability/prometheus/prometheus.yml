@@ -3,7 +3,7 @@
 # Все прикладные сервисы находятся в external-сети food_bridge,
 # поэтому таргеты заданы по container_name, а не по IP.
 #
-# Примечание: publisher-change-food-card и sys-config-server присутствуют
+# Примечание: app-publisher и sys-config-server присутствуют
 # не во всех compose-файлах. Если сервис не запущен, его таргет будет DOWN —
 # это ожидаемо и не является ошибкой стенда.
 
@@ -19,13 +19,13 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9090"]
 
-  # Spring Boot Actuator: app-adapter (8082), publisher (8081), dispatcher (8085)
+  # Spring Boot Actuator: app-adapter (8082), app-publisher (8081), app-dispatcher (8085)
   - job_name: spring-actuator
     metrics_path: /actuator/prometheus
     static_configs:
       - targets:
           - app-adapter-t:8082
-          - publisher-change-food-card-t:8081
+          - app-publisher-t:8081
           - app-dispatcher-t:8085
 
   # Quarkus Micrometer: app-changer (8080), sys-config-server (8080)
@@ -36,12 +36,12 @@ scrape_configs:
           - app-changer-t:8080
           - sys-config-server:8080
 
-  # generator-mock-files: отдельный management-сервер на 8090,
+  # app-generator: отдельный management-сервер на 8090,
   # бизнес-API на 8080 не затрагивается.
-  - job_name: generator-mock-files
+  - job_name: app-generator
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["generator-mock-files-t:8090"]
+      - targets: ["app-generator-t:8090"]
 
   # Kafka consumer lag и offsets
   - job_name: kafka-exporter

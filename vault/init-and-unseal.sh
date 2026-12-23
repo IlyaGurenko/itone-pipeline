@@ -102,7 +102,7 @@ seed common postgres_password="$POSTGRES_PASSWORD" oracle_password="$ORACLE_PASS
 seed app-adapter db_password="$POSTGRES_PASSWORD" oracle_password="$ORACLE_PASSWORD"
 seed app-changer db_password="$POSTGRES_PASSWORD"
 seed app-dispatcher db_password="$POSTGRES_PASSWORD"
-seed generator-mock-files db_password="$ORACLE_PASSWORD" pg_password="$POSTGRES_PASSWORD" dispatcher_password="$GENERATOR_DISPATCHER_PASSWORD"
-seed publisher postgres_password="$POSTGRES_PASSWORD" oracle_password="$ORACLE_PASSWORD"
+seed app-generator db_password="$ORACLE_PASSWORD" pg_password="$POSTGRES_PASSWORD" dispatcher_password="$GENERATOR_DISPATCHER_PASSWORD"
+seed app-publisher postgres_password="$POSTGRES_PASSWORD" oracle_password="$ORACLE_PASSWORD"
 
 echo "[vault-init] done"
