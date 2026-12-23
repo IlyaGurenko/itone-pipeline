@@ -36,7 +36,7 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 15s
   application:
-    name: adapter
+    name: app-adapter
   liquibase:
     enabled: true
     change-log: classpath:db/changelog/db.changelog-master.yaml

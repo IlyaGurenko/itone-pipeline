@@ -1,436 +1,235 @@
 # itone-pipeline
 
-Мультирепозиторий из 6 Java/Kotlin микросервисов: пайплайн обработки файлов обмена
-и запросов баланса. Собирается и запускается через Docker Compose.
+Пайплайн обработки файлов обмена и запросов изменения баланса из 6 Java/Kotlin микросервисов.
+Сервисы подключены как Git submodules и оркестрируются через Docker Compose.
 
+## Архитектура
+
+```text
+app-generator (8080, metrics 8090)
+  |-- файлы в shared_exchange / HTTP / gRPC --> app-publisher (8082->8081, gRPC 9090)
+  |-- регистрация счетов (HTTP) --------------> app-dispatcher (8085)
+                                                      ^
+app-publisher -> Oracle (GRU_VISTA_TAB, WAIT)         | маршрутизация счетов
+                      |                               |
+                      v                               |
+app-adapter (8084->8082) -- Kafka (gru.balance.request) --> app-changer (8083->8080)
+       ^                                                          |
+       |                                              вызов changer_data_account в БД
+       +---------- Kafka (gru.balance.response) ------------------+
+       |
+       +--> Oracle (GRU_VISTA_TAB / GRU_REJECT_TAB)
+
+sys-config-server (8086->8080) <-- Git (config-server) + Vault (8200) + Jasypt
 ```
-app-generator → shared_exchange → app-publisher (PG + Oracle, WAIT)
-→ app-adapter (Kafka gru.balance.request) → app-changer (процедура в БД клиента)
-→ Kafka gru.balance.response → app-adapter (GRU_VISTA_TAB / GRU_REJECT_TAB)
-```
 
-## Модули
+## Сервисы
 
-| Модуль | Стек | Роль |
+| Сервис | Контейнер | Стек | Порты на хосте | Назначение |
+|---|---|---|---|---|
+| `app-generator` | `app-generator-i` | Java 21, HttpServer, gRPC, Shadow JAR | `8080`, `8090` (метрики) | Генерация тестовых файлов, наполнение БД, регистрация счетов в `app-dispatcher` |
+| `app-publisher` | `app-publisher-i` | Java 21, Spring Boot 3.3.5, gRPC | `8082 -> 8081`, `9090` (gRPC) | Приём файлов (директория, HTTP Multipart/Chunked, gRPC), валидация, запись в PostgreSQL и Oracle |
+| `app-adapter` | `app-adapter-i` | Java 21, Spring Boot 3.3.5, MyBatis | `8084 -> 8082` | Чтение батчей из Oracle, отправка запросов в Kafka, приём ответов и обновление `GRU_VISTA_TAB` / `GRU_REJECT_TAB` |
+| `app-changer` | `app-changer-i` | Java 25, Quarkus 3.26.4 (native) | `8083 -> 8080` | Обработка запросов из Kafka, маршрутизация через `app-dispatcher`, выполнение процедуры `changer_data_account` |
+| `app-dispatcher` | `app-dispatcher-i` | Kotlin, Java 25, Spring Boot 4.0.10 | `8085` | Реестр счетов и выдача JDBC-параметров целевых баз данных |
+| `sys-config-server` | `sys-config-server` | Java 25, Quarkus 4.0.1 | `8086 -> 8080` | Централизованная выдача YAML-конфигураций из Git с расшифровкой секретов Vault и Jasypt |
+
+Инфраструктурные контейнеры:
+
+| Компонент | Контейнер | Порты на хосте |
 |---|---|---|
-| `app-adapter` | Spring Boot 3.3.5, Java 21 | Мост Kafka ↔ Oracle: запрос баланса, обновление `GRU_VISTA_TAB` |
-| `app-changer` | Quarkus 3.26.4, Java 25 (native) | Ядро обработки: вызов `changer_data_account` |
-| `app-dispatcher` | Kotlin, Spring Boot 4.0.10, Java 25 | Реестр счетов и выдача JDBC-маршрутов |
-| `app-generator` | gRPC 1.62.2 | Генерация mock-файлов, регистрация счетов |
-| `app-publisher` | Spring Boot 3.3.5, Java 21 | Приём файлов, парсинг, запись в PG + Oracle |
-| `sys-config-server` | Quarkus 4.0.1, Java 25 | Конфиг-сервер: Git + Vault + Jasypt |
-
-Все модули подключены как **git submodules**.
+| PostgreSQL 16 | `postgres-db` | `5432` |
+| Oracle XE 11 | `oracle-db` | `1521` |
+| Apache Kafka (KRaft) | `kafka` | `9092` |
+| HashiCorp Vault 1.15 | `vault` (`vault-init` — одноразовая инициализация) | `8200` |
+| Prometheus | `prometheus` | `9091 -> 9090` |
+| Grafana | `grafana` | `3000` |
+| Kafka Exporter | `kafka-exporter` | `9308` |
+| Grafana Loki | `loki` | `3100` |
+| Grafana Alloy | `alloy` | `12345` |
+| Grafana Tempo | `tempo` | `3200`, `4317` (OTLP gRPC), `4318` (OTLP HTTP) |
 
 ## Требования
 
-- Docker Desktop (Windows/macOS — backend WSL2/HyperKit) или Docker Engine + Compose v2
-- **≥ 12 ГБ RAM для Docker**: native-сборка `app-changer` пиково потребляет ~9 ГБ.
-  На дефолтных 8 ГБ возможен OOM на этапе `native-image`.
-- ~15 ГБ свободного диска (образы, Gradle-кэш внутри build-стадий, тома БД)
-- Доступ в интернет: базовые образы, Gradle-зависимости, а в рантайме
-  `sys-config-server` клонирует публичный `github.com/IlyaGurenko/config-server.git`
-- Свободные порты: `8080`, `8081`–`8086`, `8090`, `9090`, `9092`, `3000`, `9091`, `9308`,
-  `3100`, `12345`, `3200`, `4317`, `4318`, `1521`, `5432`, `8200`
+- Docker Desktop (WSL2 на Windows) или Docker Engine + Compose v2
+- От 10-12 ГБ RAM для Docker (нативная сборка `app-changer` требует ~8-9 ГБ пиковой памяти)
+- Свободные порты: `1521`, `3000`, `3100`, `3200`, `4317`, `4318`, `5432`, `8080`, `8082`-`8086`, `8090`, `8200`, `9090`-`9092`, `9308`, `12345`
 
-## Быстрый старт
+## Подготовка
 
 ```bash
-git clone --recurse-submodules -b config-server-from-mentor \
-    https://github.com/IlyaGurenko/itone-pipeline.git
+git clone --recurse-submodules https://github.com/IlyaGurenko/itone-pipeline.git
 cd itone-pipeline
 
-# внешняя сеть, compose её не создаёт (external: true)
+# Внешняя сеть (compose её не создаёт)
 docker network create food_bridge
 
-# опционально: свои пароли и токены
+# Опционально: переопределение паролей и параметров
 cp .env.example .env
-
-docker compose -f docker-compose-config.yaml up -d --build
 ```
 
-Если репозиторий уже склонирован без сабмодулей:
+Если репозиторий уже клонирован без сабмодулей:
 
 ```bash
 git submodule update --init --recursive
 ```
 
-Первый запуск занимает ~10 минут: нативная сборка `app-changer` ≈ 6 мин,
-затем инициализация Oracle XE и Vault (init + unseal + seed секретов).
+## Варианты запуска
 
-## Что поднимается
+### 1. Полный стенд (Vault + конфиг-сервер + все сервисы + метрики + логи + трейсинг)
 
-| Сервис | Контейнер | Порты на хосте |
+```bash
+docker compose \
+  -f docker-compose-config.yaml \
+  -f docker-compose-metrics.yaml \
+  -f docker-compose-logs.yaml \
+  -f docker-compose-tracing.yaml \
+  --profile metrics --profile logs --profile tracing \
+  up -d --build
+```
+
+### 2. Централизованная конфигурация (Vault + `sys-config-server` + все сервисы)
+
+```bash
+docker compose -f docker-compose-config.yaml up -d --build
+```
+
+### 3. Централизованная конфигурация + метрики (Prometheus + Grafana)
+
+```bash
+docker compose -f docker-compose-config.yaml -f docker-compose-metrics.yaml --profile metrics up -d --build
+```
+
+### 4. Облегчённый `core`-стенд (без Vault, шифрование Jasypt: инфра + `sys-config-server` + `app-changer` + `app-adapter`)
+
+```bash
+docker compose -f docker-compose.core.yaml --profile infra up -d --build
+```
+
+При необходимости добавить метрики: `-f docker-compose-metrics.yaml --profile metrics`.
+
+### 5. Базовый стенд без Vault и `sys-config-server` (только локальные файлы `config/`)
+
+```bash
+docker compose -f docker-compose.yaml up -d --build
+```
+
+### 6. Только инфраструктура (для локального запуска сервисов из IDE)
+
+```bash
+docker compose -f docker-compose.yaml up -d postgres oracle kafka
+```
+
+### Полезные команды
+
+```bash
+# Остановка стека (данные в томах сохраняются)
+docker compose -f docker-compose-config.yaml -f docker-compose-metrics.yaml -f docker-compose-logs.yaml -f docker-compose-tracing.yaml --profile metrics --profile logs --profile tracing down --remove-orphans
+
+# Полная очистка вместе с томами БД, Kafka, Vault и наблюдаемости
+docker compose -f docker-compose-config.yaml -f docker-compose-metrics.yaml -f docker-compose-logs.yaml -f docker-compose-tracing.yaml --profile metrics --profile logs --profile tracing down -v --remove-orphans
+
+# Пересборка одного сервиса без перезапуска остальных
+docker compose -f docker-compose-config.yaml up -d --build --no-deps app-dispatcher-i
+
+# Обновление сабмодулей
+git submodule foreach "git pull"
+```
+
+## Конфигурация и секреты
+
+Приоритет применения настроек: `environment` в compose > `sys-config-server` > локальные файлы `config/<service>/`.
+
+`sys-config-server` периодически (раз в 30 секунд) синхронизирует Git-репозиторий `IlyaGurenko/config-server` (ветка задаётся переменной `CONFIG_SERVER_GIT_BRANCH`, по умолчанию `main`) и разворачивает секреты трёх типов:
+
+| Формат | Хранилище | Что лежит в Git |
 |---|---|---|
-| vault | `vault` | 8200 |
-| sys-config-server | `sys-config-server` | 8086 → 8080 |
-| postgres | `postgres-db` | 5432 |
-| oracle | `oracle-db` | 1521 |
-| kafka | `kafka` | 9092 |
-| app-dispatcher | `app-dispatcher-i` | 8085 |
-| app-changer | `app-changer-i` | 8083 → 8080 |
-| app-generator | `app-generator-i` | 8080 |
-| app-publisher | `app-publisher-i` | 8082 → 8081, gRPC 9090 |
-| app-adapter | `app-adapter-i` | 8084 → 8082 |
+| `vault:secret/data/itone/<service>#<field>` | HashiCorp Vault KV v2 | Ссылка на путь и поле |
+| `vault-transit:vault:v1:...` | Ключ в Vault Transit (`itone-config`) | Шифртекст |
+| `ENC(...)` | Мастер-пароль `JASYPT_ENCRYPTOR_PASSWORD` | Шифртекст |
 
-`vault-init` — одноразовый контейнер (`Exited (0)` после работы): инициализирует
-Vault, распечатывает его, включает KV v2 и засеивает `secret/itone/*`. Запускается
-при каждом `up`, потому что Vault всегда стартует запечатанным. Удалять его из
-compose нельзя.
+Переменная `CONFIG_SERVER_SECRETS_MODE` задаёт режим: `all` (Vault + Jasypt), `vault`, `jasypt` или `none`.
 
-Остальные compose-файлы: `docker-compose.yaml` — то же без конфиг-сервера и Vault
-(локальные конфиги), `docker-compose.core.yaml` — только инфраструктура + changer + adapter,
-`docker-compose-metrics.yaml` — overlay метрик (см. ниже), не меняет поведение стека
-без профиля `metrics`, `docker-compose-logs.yaml` — overlay логов Loki + Alloy
-(профиль `logs`), `docker-compose-tracing.yaml` — overlay трейсинга Grafana Tempo
-(профиль `tracing`).
+Контейнер `vault-init` запускается при каждом `up` (идемпотентно): инициализирует и распечатывает Vault, включает KV v2 и Transit, создаёт сервисный токен и записывает секреты `secret/itone/{common,app-adapter,app-changer,app-dispatcher,app-generator,app-publisher}`.
 
-## Проверка
-
-```bash
-docker compose -f docker-compose-config.yaml ps     # 9 сервисов Up, 5 healthy
-
-curl http://localhost:8084/actuator/health          # {"status":"UP"}
-curl http://localhost:8086/api/v1/config/app-changer/docker
-curl http://localhost:8085/check-register/<uuid>    # 401 без Basic Auth — норма
-
-docker exec kafka kafka-topics --bootstrap-server kafka:29092 --list
-# __consumer_offsets, gru.balance.request, gru.balance.response
-```
-
-Проверить, что конфиг реально тянется из GitHub:
-
-```bash
-docker exec sys-config-server sh -c "git -C /tmp/config-repo log -1 --format='%H %s'"
-curl -s https://api.github.com/repos/IlyaGurenko/config-server/commits/main   # тот же sha
-curl -X POST http://localhost:8086/api/v1/config/refresh                      # синк сейчас
-```
-
-## Наблюдаемость (Prometheus + Grafana)
-
-Метрики поднимаются отдельным overlay-файлом поверх любого основного compose:
-
-```bash
-docker compose -f docker-compose-config.yaml -f docker-compose-metrics.yaml \
-  --profile metrics up -d --build
-```
-
-| Сервис | Контейнер | Порты на хосте |
-|---|---|---|
-| Prometheus | `prometheus` | 9091 → 9090 (`9090` занят gRPC publisher) |
-| Grafana | `grafana` | 3000 |
-| kafka-exporter | `kafka-exporter` | 9308 |
-
-Без `--profile metrics` overlay не запускает ничего и не влияет на текущий стек.
-
-Grafana: <http://localhost:3000>, логин `admin`, пароль — `GRAFANA_ADMIN_PASSWORD`
-(по умолчанию `admin`). Через provisioning автоматически создаются:
-
-- datasource `Prometheus` (uid `prometheus`);
-- папка `itone` с дашбордами `itone-overview`, `itone-jvm`, `itone-pipeline` («где рвётся»);
-- правила алертов `ServiceDown`, `HighHttpErrorRate`, `KafkaConsumerLagHigh`, `JvmHeapHigh`
-  (состояние — в Grafana → Alerting; Alertmanager не используется).
-
-Что и откуда скрейпится:
-
-| Сервис | Endpoint |
-|---|---|
-| app-adapter | `app-adapter-i:8082/actuator/prometheus` |
-| app-publisher | `app-publisher-i:8081/actuator/prometheus` |
-| app-dispatcher | `app-dispatcher-i:8085/actuator/prometheus` |
-| app-changer | `app-changer-i:8080/q/metrics` |
-| sys-config-server | `sys-config-server:8080/q/metrics` |
-| app-generator | `app-generator-i:8090/actuator/prometheus` (management-порт, бизнес-API остаётся на 8080) |
-| kafka-exporter | `kafka-exporter:9308/metrics` |
-
-Важно: если сервис не входит в выбранный compose, его таргет будет `DOWN` — это ожидаемо.
-Наборы метрик появляются по мере внедрения по модулям, полный план — в `metrices.md`.
-
-## Логи (Grafana Alloy + Grafana Loki)
-
-Централизованные логи поднимаются отдельным overlay-файлом `docker-compose-logs.yaml`
-(профиль `logs`) и подключаются поверх основного compose и метрик:
-
-```bash
-docker compose -f docker-compose-config.yaml \
-  -f docker-compose-metrics.yaml -f docker-compose-logs.yaml \
-  --profile metrics --profile logs up -d
-```
-
-| Сервис | Контейнер | Порты на хосте |
-|---|---|---|
-| Loki | `loki` | 3100 → 3100 |
-| Alloy | `alloy` | 12345 (UI и self-metrics) |
-
-Как работает:
-
-- **Alloy** монтирует `/var/run/docker.sock` (read-only), находит контейнеры
-  `itone-pipeline` (`app-adapter-i`, `app-changer-i`, `app-dispatcher-i`,
-  `app-generator-i`, `app-publisher-i`, `sys-config-server`,
-  `postgres-db`, `oracle-db`, `kafka`, `vault`), читает их stdout/stderr и
-  отправляет строки в Loki `http://loki:3100/loki/api/v1/push`;
-- метки потока: `job="itone-docker"`, `container`, `service`, `compose_project`,
-  `stream`, а также `level` (DEBUG/INFO/WARN/ERROR), извлечённый из форматов logback и Quarkus;
-- **Loki** хранит данные в томе `loki_data`, retention 7 дней, схема TSDB v13;
-- **Grafana** при провижининге получает datasource `Loki` (uid `loki`) и дашборд
-  `itone-logs` (папка `itone`) с выбором контейнера.
-
-Проверка:
-
-```bash
-curl -s http://localhost:3100/ready
-curl -s http://localhost:3100/loki/api/v1/labels
-# UI Alloy: http://localhost:12345
-# Grafana → Explore → Loki или дашборд itone / itone-logs
-```
-
-Без `--profile logs` Loki и Alloy не запускаются; datasource Loki в Grafana
-остаётся настроенным, но недоступным, пока не поднят контейнер `loki`.
-
-## Трейсинг (Grafana Tempo)
-
-Распределённый трейсинг поднимается отдельным overlay-файлом `docker-compose-tracing.yaml`
-(профиль `tracing`) поверх основного compose и метрик (Grafana нужна для просмотра):
-
-```bash
-docker compose -f docker-compose-config.yaml \
-  -f docker-compose-metrics.yaml -f docker-compose-tracing.yaml \
-  --profile metrics --profile tracing up -d --build
-```
-
-Полный стенд с метриками, логами и трейсами:
-
-```bash
-docker compose -f docker-compose-config.yaml \
-  -f docker-compose-metrics.yaml -f docker-compose-logs.yaml -f docker-compose-tracing.yaml \
-  --profile metrics --profile logs --profile tracing up -d --build
-```
-
-| Сервис | Контейнер | Порты на хосте |
-|---|---|---|
-| Tempo | `tempo` | 3200 (HTTP API/UI), 4317 (OTLP gRPC), 4318 (OTLP HTTP) |
-
-Как работает:
-
-- **Tempo** `grafana/tempo:2.6.1` — single-binary, хранит трейсы локально в томе `tempo_data`,
-  retention 72 часа; принимает OTLP по gRPC (`4317`) и HTTP (`4318`), конфиг —
-  `observability/tempo/tempo.yml`;
-- микросервисы отправляют трейсы по OTLP:
-  - Spring Boot (`app-adapter`, `publisher`, `app-dispatcher`) — `micrometer-tracing-bridge-otel`
-    + `opentelemetry-exporter-otlp` (HTTP OTLP `http://tempo:4318/v1/traces`);
-  - Quarkus (`app-changer`, `sys-config-server`) — расширение `quarkus-opentelemetry`
-    (OTLP gRPC `http://tempo:4317`);
-  - `app-generator` — OpenTelemetry SDK + OTLP gRPC exporter, server-спаны HTTP-запросов
-    и клиентские спаны отправки файлов;
-- **Grafana** при провижининге получает datasource `Tempo` (uid `tempo`) с включёнными
-  node graph и связками traces → logs (Loki) / traces → metrics (Prometheus).
-
-Проверка:
-
-```bash
-curl -s http://localhost:3200/ready
-curl -s http://localhost:3200/api/status/buildinfo
-# Grafana → Explore → Tempo, либо http://localhost:3200
-```
-
-Без `--profile tracing` контейнер `tempo` не запускается; при остановленном Tempo сервисы
-продолжают работать, а экспорт трейсов просто не доставляется (отключается переменной
-`OTEL_SDK_DISABLED=true` / `TRACING_ENABLED=false`). Точка приёма OTLP переопределяется
-переменными `OTEL_EXPORTER_OTLP_ENDPOINT` (Quarkus/generator) и
-`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` (Spring Boot).
-
-## Конфигурация
-
-Значения по умолчанию уже прописаны в compose, `.env` не обязателен.
-Файл `.env` в git не попадает (см. `.env.example`):
+Основные переменные окружения (значения по умолчанию в `.env.example`):
 
 | Переменная | По умолчанию |
 |---|---|
 | `POSTGRES_PASSWORD` | `root` |
 | `ORACLE_PASSWORD` | `root` |
+| `GENERATOR_DISPATCHER_PASSWORD` | `12345678` |
 | `JASYPT_ENCRYPTOR_PASSWORD` | `change-me` |
 | `VAULT_SERVICE_TOKEN` | `itone-local-root-token-0001` |
 | `CONFIG_SERVER_GIT_REPO_URL` | `https://github.com/IlyaGurenko/config-server.git` |
 | `CONFIG_SERVER_GIT_BRANCH` | `main` |
 | `CONFIG_SERVER_SECRETS_VAULT_TRANSIT_KEY` | `itone-config` |
 
-## Секреты: Vault и Jasypt
+## Наблюдаемость
 
-В Git-репозитории конфигов **не хранят реальные пароли** — только ссылки, которые
-`sys-config-server` разворачивает при выдаче конфига:
+### Метрики (Prometheus + Grafana + kafka-exporter)
 
-```yaml
-db:
-  password: "vault:secret/data/itone/app-adapter#db_password"   # из Vault
-kafka:
-  ssl:
-    truststore-password: "ENC(ZYbIf15/n8SHKkdd...)"              # Jasypt
-app:
-  timeout-ms: 5000                                              # открытое значение
-```
+Подключается через `-f docker-compose-metrics.yaml --profile metrics`.
 
-Режим задаётся переменной `CONFIG_SERVER_SECRETS_MODE` (в compose — `all`):
-`all` — Vault + Jasypt, `vault` — только Vault, `jasypt` — только Jasypt, `none` — отдавать сырые значения.
-При `CONFIG_SERVER_SECRETS_STRICT=false` (по умолчанию) ошибка разворачивания не роняет
-выдачу: вернётся сырое значение, а в `docker logs sys-config-server` будет
-`Failed to resolve secret ...`. С `strict=true` такой запрос падает с 500.
+- **Prometheus**: `http://localhost:9091` (скрейп каждые 15 секунд).
+- **Grafana**: `http://localhost:3000` (`admin` / `admin` или `GRAFANA_ADMIN_PASSWORD`).
+- Автоматический provisioning из `observability/grafana/`:
+  - datasources: `Prometheus` (`prometheus`), `Loki` (`loki`), `Tempo` (`tempo`);
+  - дашборды в папке `itone`: `itone-overview` (статусы, HTTP, Kafka, gRPC), `itone-jvm` (Heap, GC, CPU, потоки, HikariCP), `itone-pipeline` (бизнес-воронка, счётчики `itone_changer_outcomes_total` и `itone_config_requests_total`), `itone-logs`;
+  - алерты: `ServiceDown`, `HighHttpErrorRate`, `KafkaConsumerLagHigh`, `JvmHeapHigh`.
 
-Важно: приоритет в рантайме — **env из compose > sys-config-server > локальные `config/`**.
-Если пароль уже задан переменной окружения контейнера, значение из Git/Vault не применится.
+Эндпоинты метрик:
 
-### Vault (KV v2)
+| Сервис | Таргет Prometheus |
+|---|---|
+| `app-adapter` | `app-adapter-i:8082/actuator/prometheus` |
+| `app-publisher` | `app-publisher-i:8081/actuator/prometheus` |
+| `app-dispatcher` | `app-dispatcher-i:8085/actuator/prometheus` |
+| `app-changer` | `app-changer-i:8080/q/metrics` |
+| `sys-config-server` | `sys-config-server:8080/q/metrics` |
+| `app-generator` | `app-generator-i:8090/actuator/prometheus` |
+| `kafka-exporter` | `kafka-exporter:9308/metrics` |
 
-Vault в compose инициализируется контейнером `vault-init`: KV v2 смонтирован в `secret/`,
-заведён сервисный токен и засеяны секреты `secret/itone/{common,app-adapter,app-changer,app-dispatcher,app-generator,app-publisher}`.
+### Логи (Grafana Alloy + Grafana Loki)
 
-Записать или обновить секрет (токен = `VAULT_SERVICE_TOKEN` из `.env`):
+Подключается через `-f docker-compose-logs.yaml --profile logs`.
 
-```bash
-docker exec -e VAULT_TOKEN=itone-local-root-token-0001 vault \
-  vault kv put secret/itone/app-adapter db_password=s3cr3t
-```
+- **Alloy** (`http://localhost:12345`) читает `stdout`/`stderr` контейнеров пайплайна через `/var/run/docker.sock`, парсит уровень логирования (`level`) из единого формата логов и отправляет записи в **Loki** (`http://localhost:3100`, retention 7 дней).
+- Единый формат логов во всех 6 сервисах: `yyyy-MM-dd HH:mm:ss.SSS [thread] LEVEL logger - message`.
 
-Проверить:
+### Трейсинг (Grafana Tempo)
 
-```bash
-docker exec -e VAULT_TOKEN=itone-local-root-token-0001 vault \
-  vault kv get secret/itone/app-adapter
-```
+Подключается через `-f docker-compose-tracing.yaml --profile tracing`.
 
-Ссылка в конфиге указывает **API-путь KV v2** — с `data` в середине, плюс `#поле`:
+- **Tempo** (`http://localhost:3200`) принимает OTLP-трейсы по gRPC (`4317`) и HTTP (`4318`), retention 72 часа.
+- Spring Boot сервисы отправляют трейсы на `http://tempo:4318/v1/traces`, Quarkus и `app-generator` — на `http://tempo:4317`.
 
-```yaml
-db:
-  password: "vault:secret/data/itone/app-adapter#db_password"
-```
-
-Кавычки обязательны: `#` в YAML начинает комментарий. После изменения секрета
-нужно сбросить кэш — либо `curl -X POST http://localhost:8086/api/v1/config/refresh`,
-либо подождать ≤30 с (очередная синхронизация с Git чистит кэш секретов).
-
-Сами сервисы читают конфиг только при старте, поэтому после обновления секрета
-их нужно перезапустить, чтобы они получили новое значение:
+## Проверка работоспособности
 
 ```bash
-docker compose -f docker-compose-config.yaml restart app-changer-i app-adapter-i
+# Статус контейнеров
+docker compose -f docker-compose-config.yaml ps
+
+# Health и конфиг-сервер
+curl http://localhost:8084/actuator/health
+curl http://localhost:8086/q/health/ready
+curl http://localhost:8086/api/v1/config/app-changer/docker
+curl http://localhost:8086/api/v1/config/app-generator/docker
+curl http://localhost:8086/api/v1/config/app-publisher/docker
+
+# Топики Kafka
+docker exec kafka kafka-topics --bootstrap-server kafka:29092 --list
+
+# Наблюдаемость
+curl http://localhost:9091/-/ready
+curl http://localhost:3100/ready
+curl http://localhost:3200/ready
 ```
 
-### Vault Transit (шифртекст в Git)
+## Диагностика частых проблем
 
-Альтернатива Jasypt: значение шифруется ключом, который живёт в Vault, а в Git
-коммитится шифртекст. Транзитный движок включает `vault-init` (движок `transit/`,
-ключ `itone-config`, AES-256-GCM), отдельно ничего настраивать не нужно.
-
-Зашифровать значение:
-
-```bash
-curl -X POST -H "Content-Type: text/plain" \
-     --data "s3cr3t" \
-     http://localhost:8086/api/v1/config/encrypt/vault
-
-# vault-transit:vault:v1:eyJhZGRyZXNzIjoi...
-```
-
-Результат вставляется в конфиг целиком:
-
-```yaml
-db:
-  password: "vault-transit:vault:v1:eyJhZGRyZXNzIjoi..."
-```
-
-При выдаче конфига такие значения расшифровываются через
-`POST /v1/transit/decrypt/itone-config`, кэшируются и сбрасываются при git-синхронизации
-и `POST /refresh` — так же, как KV-значения.
-
-Чем отличаются три способа:
-
-| Формат | Где лежит секрет | Что попадает в Git |
-|---|---|---|
-| `vault:secret/data/...#field` | только в Vault (KV) | ссылка на путь |
-| `vault-transit:vault:v1:...` | в Vault только ключ | шифртекст |
-| `ENC(...)` | в мастер-пароле Jasypt | шифртекст |
-
-Важно: для `vault-transit:` при выдаче конфига нужен доступный Vault (как и для `vault:`).
-Если Vault недоступен, при `strict=false` вернётся сырая строка `vault-transit:...`
-и в лог уйдёт предупреждение. Имя ключа переопределяется через
-`CONFIG_SERVER_SECRETS_VAULT_TRANSIT_KEY`.
-
-### Jasypt
-
-Пароль шифруется самим конфиг-сервером — тем же мастер-паролем, которым потом расшифровывается
-(`JASYPT_ENCRYPTOR_PASSWORD`, по умолчанию `change-me`):
-
-```bash
-curl -X POST -H "Content-Type: text/plain" \
-     --data "s3cr3t" \
-     http://localhost:8086/api/v1/config/encrypt
-
-# ENC(ZYbIf15/n8SHKkddMp9UjoC7OUkuMpTIN6iKKhKFa39vOHOa2EVIbT5Lbie8dqR0)
-```
-
-Полученную строку целиком (вместе с `ENC(...)`) вставляют в конфиг:
-
-```yaml
-kafka:
-  ssl:
-    truststore-password: "ENC(ZYbIf15/n8SHKkddMp9UjoC7OUkuMpTIN6iKKhKFa39vOHOa2EVIbT5Lbie8dqR0)"
-```
-
-Параметры шифрования: `PBEWithHMACSHA512AndAES_256`, 1000 итераций, случайные соль и IV,
-выход в base64. Поэтому один и тот же пароль каждый раз даёт **разный** `ENC(...)` — это нормально,
-сравнивать значения между собой нельзя.
-
-Нюансы:
-
-- мастер-пароль должен совпадать у того, кто шифрует, и у того, кто расшифровывает;
-  менять `JASYPT_ENCRYPTOR_PASSWORD` после появления `ENC(...)` в конфигах нельзя — старые значения перестанут читаться;
-- если `JASYPT_ENCRYPTOR_PASSWORD` пуст, `POST /encrypt` вернёт 500, а `ENC(...)` в конфиге останется неразвёрнутым;
-- Jasypt защищает только содержимое Git-репозитория конфигов, сам мастер-пароль должен лежать вне Git (`.env`, CI-секрет).
-
-### Проверка, что секрет развернулся
-
-```bash
-curl -s http://localhost:8086/api/v1/config/app-changer/docker
-```
-
-В ответе не должно быть строк `vault:...` и `ENC(...)` — вместо них реальные значения.
-Если значение осталось сырым, смотреть `docker logs sys-config-server` (сообщение
-`Failed to resolve secret for property ...`), чаще всего это опечатка в пути/поле Vault.
-
-## Остановка и очистка
-
-```bash
-docker compose -f docker-compose-config.yaml down          # остановить, данные сохранить
-docker compose -f docker-compose-config.yaml down -v       # + удалить тома БД/Kafka/Vault
-```
-
-## Частые проблемы
-
-**`network food_bridge declared as external, but could not be found`**
-Создать сеть: `docker network create food_bridge`.
-
-**Сборка падает: пустые каталоги модулей**
-Не инициализированы сабмодули: `git submodule update --init --recursive`.
-
-**`Conflict. The container name "/kafka" is already in use`**
-Имя занято контейнером другого проекта. Освободить имя, не теряя данные:
-`docker rename kafka kafka-old` (или удалить остановленный контейнер).
-
-**`bind: address already in use`**
-Занят один из портов из списка выше — остановить конфликтующий процесс/контейнер.
-
-**Ошибка сборки native-image / контейнер убит с кодом 137**
-Не хватает памяти Docker. Увеличить лимит до 12+ ГБ в настройках Docker Desktop.
-
-**Vault запечатан, `sys-config-server` не поднимается**
-Проверить `docker logs vault-init`; перезапустить: `docker compose -f docker-compose-config.yaml up -d vault-init`.
-
-**`ORA-02261: such unique or primary key already exists` / Liquibase ждёт lock**
-Признак того, что контейнер был убит посреди миграции (DDL в Oracle коммитится сразу,
-запись в `DATABASECHANGELOG` — нет). Для локальной БД проще полный сброс:
-`docker compose -f docker-compose-config.yaml down -v && ... up -d --build`.
-
-## Документация
-
-Подробности — в `.ai-notes/`: `architecture.md`, `infrastructure.md`, `data-model.md`,
-`contracts.md`, `risks.md`, `services/<module>.md`.
+- **`network food_bridge declared as external, but could not be found`**: создать сеть `docker network create food_bridge`.
+- **Пустые папки сервисов при сборке**: выполнить `git submodule update --init --recursive`.
+- **Падение native-сборки `app-changer` с кодом `137`**: не хватает RAM в Docker/WSL2, увеличить лимит до 10-12 ГБ.
+- **Vault запечатан при перезапуске**: запустить `docker compose -f docker-compose-config.yaml up -d vault-init`.
+- **Обновление секретов в Vault не применилось**: сбросить кэш конфиг-сервера `curl -X POST http://localhost:8086/api/v1/config/refresh` и перезапустить нужные сервисы.

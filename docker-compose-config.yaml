@@ -82,6 +82,7 @@ services:
       CONFIG_SERVER_SECRETS_VAULT_TRANSIT_KEY: ${CONFIG_SERVER_SECRETS_VAULT_TRANSIT_KEY:-itone-config}
       VAULT_TOKEN: ${VAULT_SERVICE_TOKEN:-itone-local-root-token-0001}
       JASYPT_ENCRYPTOR_PASSWORD: ${JASYPT_ENCRYPTOR_PASSWORD:-change-me}
+      QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://tempo:4317}
       TZ: Europe/Moscow
     depends_on:
       vault-init:
@@ -206,6 +207,7 @@ services:
       DISPATCHER_URL: http://app-dispatcher-i:8085/get-datasoure-by-account
       APP_NODE_ID: 161
       QUARKUS_LOG_CONSOLE_ENABLED: "true"
+      QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://tempo:4317}
       TZ: Europe/Moscow
     volumes:
       - ./config/app-changer:/work/config:ro
