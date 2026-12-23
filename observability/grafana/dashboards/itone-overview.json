@@ -103,7 +103,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "up{job=\"spring-actuator\",instance=\"app-adapter-t:8082\"}",
+          "expr": "up{job=\"spring-actuator\",instance=\"app-adapter-i:8082\"}",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -186,7 +186,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "up{job=\"spring-actuator\",instance=\"app-publisher-t:8081\"}",
+          "expr": "up{job=\"spring-actuator\",instance=\"app-publisher-i:8081\"}",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -269,7 +269,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "up{job=\"spring-actuator\",instance=\"app-dispatcher-t:8085\"}",
+          "expr": "up{job=\"spring-actuator\",instance=\"app-dispatcher-i:8085\"}",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -352,7 +352,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "up{job=\"quarkus-micrometer\",instance=\"app-changer-t:8080\"}",
+          "expr": "up{job=\"quarkus-micrometer\",instance=\"app-changer-i:8080\"}",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -518,7 +518,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "up{job=\"app-generator\",instance=\"app-generator-t:8090\"}",
+          "expr": "up{job=\"app-generator\",instance=\"app-generator-i:8090\"}",
           "instant": true,
           "range": false,
           "refId": "A"

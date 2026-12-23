@@ -57,7 +57,7 @@ app-changer:
     group-id: app-changer-group
   dispatcher:
     enabled: ${DISPATCHER_ENABLED:true}
-    url: ${DISPATCHER_URL:http://app-dispatcher-t:8085/get-datasoure-by-account}
+    url: ${DISPATCHER_URL:http://app-dispatcher-i:8085/get-datasoure-by-account}
     username: ${DISPATCHER_USERNAME:APP_CHANGER}
     password: ${DISPATCHER_PASSWORD:xP7Llfm/e2eItNeGlxNYnQ==}
   crypto:

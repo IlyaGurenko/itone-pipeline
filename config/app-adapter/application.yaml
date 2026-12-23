@@ -84,4 +84,4 @@ app-adapter:
     log:
       path: /app/logs/gru-adapter-161
   changer:
-    url: ${CHANGER_URL:http://app-changer-t:8080}
+    url: ${CHANGER_URL:http://app-changer-i:8080}

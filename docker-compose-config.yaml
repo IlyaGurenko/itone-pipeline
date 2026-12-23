@@ -183,12 +183,12 @@ services:
       - food_bridge
 
   # --- Прикладные сервисы --------------------------------------------------
-  app-changer-t:
+  app-changer-i:
     image: app-changer:local
     build:
       context: ./app-changer
       dockerfile: Dockerfile
-    container_name: app-changer-t
+    container_name: app-changer-i
     ports:
       - "8083:8080"
     environment:
@@ -203,7 +203,7 @@ services:
       QUARKUS_DATASOURCE_JDBC_ACQUISITION_TIMEOUT: 15s
       QUARKUS_DATASOURCE_JDBC_BACKGROUND_VALIDATION_INTERVAL: 30s
       KAFKA_BOOTSTRAP_SERVERS: "${KAFKA_BROKER_PRIMARY:-kafka:29092},${KAFKA_BROKER_STANDBY:-kafka:29092}"
-      DISPATCHER_URL: http://app-dispatcher-t:8085/get-datasoure-by-account
+      DISPATCHER_URL: http://app-dispatcher-i:8085/get-datasoure-by-account
       APP_NODE_ID: 161
       QUARKUS_LOG_CONSOLE_ENABLED: "true"
       TZ: Europe/Moscow
@@ -216,19 +216,19 @@ services:
         condition: service_healthy
       sys-config-server:
         condition: service_healthy
-      app-dispatcher-t:
+      app-dispatcher-i:
         condition: service_started
     restart: unless-stopped
     networks:
       - default
       - food_bridge
 
-  app-generator-t:
+  app-generator-i:
     image: app-generator:local
     build:
       context: ./app-generator
       dockerfile: Dockerfile
-    container_name: app-generator-t
+    container_name: app-generator-i
     ports:
       - "8080:8080"
       - "8090:8090"   # management-сервер метрик (/actuator/prometheus)
@@ -253,19 +253,19 @@ services:
         condition: service_healthy
       sys-config-server:
         condition: service_healthy
-      app-dispatcher-t:
+      app-dispatcher-i:
         condition: service_started
     restart: unless-stopped
     networks:
       - default
       - food_bridge
 
-  app-publisher-t:
+  app-publisher-i:
     image: app-publisher:local
     build:
       context: ./app-publisher
       dockerfile: Dockerfile
-    container_name: app-publisher-t
+    container_name: app-publisher-i
     ports:
       - "8082:8081"
       - "9090:9090"
@@ -302,12 +302,12 @@ services:
       - default
       - food_bridge
 
-  app-adapter-t:
+  app-adapter-i:
     image: app-adapter:local
     build:
       context: ./app-adapter
       dockerfile: Dockerfile
-    container_name: app-adapter-t
+    container_name: app-adapter-i
     ports:
       - "8084:8082"
     environment:
@@ -323,7 +323,7 @@ services:
       ORACLE_SERVICE_NAME: XE
       KAFKA_BROKER_PRIMARY: kafka:29092
       KAFKA_BROKER_STANDBY: kafka:29092
-      CHANGER_URL: http://app-changer-t:8080
+      CHANGER_URL: http://app-changer-i:8080
       PC_NUMBER: 161
       DYNAMIC_LOG_PATH: /app/logs/gru-adapter-161
       TZ: Europe/Moscow
@@ -337,19 +337,19 @@ services:
         condition: service_healthy
       sys-config-server:
         condition: service_healthy
-      app-publisher-t:
+      app-publisher-i:
         condition: service_started
     restart: unless-stopped
     networks:
       - default
       - food_bridge
 
-  app-dispatcher-t:
+  app-dispatcher-i:
     image: app-dispatcher:local
     build:
       context: ./app-dispatcher
       dockerfile: Dockerfile
-    container_name: app-dispatcher-t
+    container_name: app-dispatcher-i
     ports:
       - "8085:8085"
     environment:

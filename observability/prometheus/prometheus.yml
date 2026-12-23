@@ -24,16 +24,16 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets:
-          - app-adapter-t:8082
-          - app-publisher-t:8081
-          - app-dispatcher-t:8085
+          - app-adapter-i:8082
+          - app-publisher-i:8081
+          - app-dispatcher-i:8085
 
   # Quarkus Micrometer: app-changer (8080), sys-config-server (8080)
   - job_name: quarkus-micrometer
     metrics_path: /q/metrics
     static_configs:
       - targets:
-          - app-changer-t:8080
+          - app-changer-i:8080
           - sys-config-server:8080
 
   # app-generator: отдельный management-сервер на 8090,
@@ -41,7 +41,7 @@ scrape_configs:
   - job_name: app-generator
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["app-generator-t:8090"]
+      - targets: ["app-generator-i:8090"]
 
   # Kafka consumer lag и offsets
   - job_name: kafka-exporter

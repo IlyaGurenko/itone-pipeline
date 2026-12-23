@@ -1,5 +1,5 @@
 -- Подготовка 10 000 тестовых проводок в таблице GRU.GRU_VISTA_TAB для сквозного тестирования конвейера
--- Запуск (после старта publisher-change-food-card-t, который создаёт таблицу через Liquibase):
+-- Запуск (после старта app-publisher-i, который создаёт таблицу через Liquibase):
 -- Get-Content init-db/test-data/02-prepare-vista.sql | docker exec -i oracle-db sqlplus -S gru/root@//localhost:1521/XE
 
 INSERT INTO GRU.GRU_VISTA_TAB (

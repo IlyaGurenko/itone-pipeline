@@ -67,11 +67,11 @@ git submodule update --init --recursive
 | postgres | `postgres-db` | 5432 |
 | oracle | `oracle-db` | 1521 |
 | kafka | `kafka` | 9092 |
-| app-dispatcher | `app-dispatcher-t` | 8085 |
-| app-changer | `app-changer-t` | 8083 → 8080 |
-| app-generator | `app-generator-t` | 8080 |
-| app-publisher | `app-publisher-t` | 8082 → 8081, gRPC 9090 |
-| app-adapter | `app-adapter-t` | 8084 → 8082 |
+| app-dispatcher | `app-dispatcher-i` | 8085 |
+| app-changer | `app-changer-i` | 8083 → 8080 |
+| app-generator | `app-generator-i` | 8080 |
+| app-publisher | `app-publisher-i` | 8082 → 8081, gRPC 9090 |
+| app-adapter | `app-adapter-i` | 8084 → 8082 |
 
 `vault-init` — одноразовый контейнер (`Exited (0)` после работы): инициализирует
 Vault, распечатывает его, включает KV v2 и засеивает `secret/itone/*`. Запускается
@@ -135,12 +135,12 @@ Grafana: <http://localhost:3000>, логин `admin`, пароль — `GRAFANA_
 
 | Сервис | Endpoint |
 |---|---|
-| app-adapter | `app-adapter-t:8082/actuator/prometheus` |
-| app-publisher | `app-publisher-t:8081/actuator/prometheus` |
-| app-dispatcher | `app-dispatcher-t:8085/actuator/prometheus` |
-| app-changer | `app-changer-t:8080/q/metrics` |
+| app-adapter | `app-adapter-i:8082/actuator/prometheus` |
+| app-publisher | `app-publisher-i:8081/actuator/prometheus` |
+| app-dispatcher | `app-dispatcher-i:8085/actuator/prometheus` |
+| app-changer | `app-changer-i:8080/q/metrics` |
 | sys-config-server | `sys-config-server:8080/q/metrics` |
-| app-generator | `app-generator-t:8090/actuator/prometheus` (management-порт, бизнес-API остаётся на 8080) |
+| app-generator | `app-generator-i:8090/actuator/prometheus` (management-порт, бизнес-API остаётся на 8080) |
 | kafka-exporter | `kafka-exporter:9308/metrics` |
 
 Важно: если сервис не входит в выбранный compose, его таргет будет `DOWN` — это ожидаемо.
@@ -165,8 +165,8 @@ docker compose -f docker-compose-config.yaml \
 Как работает:
 
 - **Alloy** монтирует `/var/run/docker.sock` (read-only), находит контейнеры
-  `itone-pipeline` (`app-adapter-t`, `app-changer-t`, `app-dispatcher-t`,
-  `app-generator-t`, `app-publisher-t`, `sys-config-server`,
+  `itone-pipeline` (`app-adapter-i`, `app-changer-i`, `app-dispatcher-i`,
+  `app-generator-i`, `app-publisher-i`, `sys-config-server`,
   `postgres-db`, `oracle-db`, `kafka`, `vault`), читает их stdout/stderr и
   отправляет строки в Loki `http://loki:3100/loki/api/v1/push`;
 - метки потока: `job="itone-docker"`, `container`, `service`, `compose_project`,
@@ -312,7 +312,7 @@ db:
 их нужно перезапустить, чтобы они получили новое значение:
 
 ```bash
-docker compose -f docker-compose-config.yaml restart app-changer-t app-adapter-t
+docker compose -f docker-compose-config.yaml restart app-changer-i app-adapter-i
 ```
 
 ### Vault Transit (шифртекст в Git)

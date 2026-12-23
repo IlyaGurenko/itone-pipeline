@@ -28,9 +28,9 @@ app-generator:
       invalid: 0
     grpc:
       receiver:
-        url: app-publisher-t:9090
+        url: app-publisher-i:9090
     receiver:
-      url: http://app-publisher-t:8081/api/files/upload
+      url: http://app-publisher-i:8081/api/files/upload
 
   metrics:
     port: 8090
@@ -51,7 +51,7 @@ app-generator:
       min-idle: 2
 
   dispatcher:
-    url: http://app-dispatcher-t:8085
+    url: http://app-dispatcher-i:8085
     username: generate-files
     password: 12345678
     target:
@@ -59,6 +59,6 @@ app-generator:
       type: POSTGRESQL
     batch-size: 500
     poll-interval-ms: 3000
-    unregistered-percent: 5
-    invalid-url-percent: 5
+    unregistered-percent: 0
+    invalid-url-percent: 0
     invalid-url: jdbc:postgresql://postgres:5999/fake_db

@@ -19,7 +19,7 @@ discovery.relabel "itone_logs" {
   // Сам Alloy, Loki, Grafana и Prometheus не собираем, чтобы не было шума и рекурсии.
   rule {
     source_labels = ["__meta_docker_container_name"]
-    regex         = "/(app-adapter-t|app-changer-t|app-dispatcher-t|app-generator-t|app-publisher-t|sys-config-server|postgres-db|oracle-db|kafka|vault)"
+    regex         = "/(app-adapter-i|app-changer-i|app-dispatcher-i|app-generator-i|app-publisher-i|sys-config-server|postgres-db|oracle-db|kafka|vault)"
     action        = "keep"
   }
 

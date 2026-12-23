@@ -1,9 +1,25 @@
-.idea
+.idea/
+*.iml
 .env
 logs/
 *.log
 shared_exchange/
 .vault/
 
+# Сторонние файлы (HTTP-тесты, шпаргалки, презентации, заметки)
+*.http
+*.pptx
+zapusk.md
+config-plan.md
+metrices.md
+application.json
+
+# Файлы AI-агентов
 .ai-notes/
 AGENTS.md
+AGGENTS.md
+CLAUDE.md
+GEMINI.md
+.cursor/
+.gemini/
+.claude/
